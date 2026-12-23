@@ -3682,7 +3682,7 @@ function renderLearnList() {
 
 function selectOpening(i) {
   learnState.opIdx = i;
-  learnState.step = OPENINGS[i].moves.length;
+  learnState.step = 0;
   renderLearnList();
   renderLearnBoard();
 }
@@ -3704,7 +3704,7 @@ function renderLearnBoard() {
   }
   document.getElementById('learn-op-name').textContent = op.name;
   document.getElementById('learn-op-eco').textContent = `ECO ${op.eco}`;
-  document.getElementById('learn-op-moves').textContent = buildPgnFromMoves(op.moves);
+  document.getElementById('learn-op-moves').textContent = learnState.step === 0 ? '起始局面 — 按「下一步」開始演練' : buildPgnFromMoves(op.moves.slice(0, learnState.step)) + `（第 ${learnState.step} / ${op.moves.length} 手）`;
   document.getElementById('learn-op-desc').textContent = op.desc;
   renderBoard('learn-board', eng, { lastMove: last });
 }
