@@ -550,7 +550,7 @@ tailwind.config = {
                   <button onclick="hostOnlineRoom()" class="btn-sec px-2.5 py-1 text-[11px]">重新建立房間</button>
                 </div>
                 <div class="flex gap-1.5">
-                  <input id="online-join-input" type="text" placeholder="輸入朋友房號 (如 CM8A4K)" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2.5 py-1.5 text-xs font-mono uppercase focus:outline-none focus:border-cc-green">
+                  <input id="online-join-input" type="text" placeholder="輸入朋友房號 (8 碼，如 CM8A4K9P)" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2.5 py-1.5 text-xs font-mono uppercase focus:outline-none focus:border-cc-green">
                   <button onclick="joinOnlineRoom()" class="btn-sec px-3 py-1.5 text-xs shrink-0">加入 (黑)</button>
                 </div>
                 <div class="border-t border-cc-border pt-2 flex flex-col gap-1.5">
@@ -1340,8 +1340,10 @@ class ChessEngine {
       const [er, ec] = sqToCoord(this.ep);
       const pawnRow = this.turn === 'w' ? er + 1 : er - 1;
       const pawn = this.turn === 'w' ? 'P' : 'p';
-      if ((inBounds(pawnRow, ec - 1) && this.board[pawnRow][ec - 1] === pawn) ||
-          (inBounds(pawnRow, ec + 1) && this.board[pawnRow][ec + 1] === pawn)) epKey = this.ep;
+      const epFrom = [];
+      if (inBounds(pawnRow, ec - 1) && this.board[pawnRow][ec - 1] === pawn) epFrom.push(coordToSq(pawnRow, ec - 1));
+      if (inBounds(pawnRow, ec + 1) && this.board[pawnRow][ec + 1] === pawn) epFrom.push(coordToSq(pawnRow, ec + 1));
+      if (epFrom.some(f => this.legalMoves(f).some(m => m.to === this.ep && m.enPassant))) epKey = this.ep;
     }
     return `${s} ${this.turn} ${this.castling} ${epKey}`;
   }
@@ -2805,6 +2807,8 @@ function startNewPlayGame() {
   playState.movesSan = [];
   playState.resultText = null;
   playState.settled = false;
+  playState.settleSnapshot = null;
+  playState.clockStack = [];
   playState.clockPaused = false;
   playState.runId++;
   try { playState.profileId = getActiveProfile().id; } catch (e) { playState.profileId = null; }
@@ -2948,7 +2952,8 @@ function renderPlayAll() {
 
 function handlePlaySquareClick(sq) {
   if (playState.gameOver || playState.botThinking) return;
-  if ((playState.mode === 'bot' || (playState.mode === 'online' && onlineState.connected)) && playState.engine.turn !== playState.playerColor) return;
+  if (playState.mode === 'online' && !onlineState.connected) return;
+  if ((playState.mode === 'bot' || playState.mode === 'online') && playState.engine.turn !== playState.playerColor) return;
 
   const [r, c] = sqToCoord(sq);
   const clicked = playState.engine.board[r][c];
@@ -3002,6 +3007,7 @@ function executePlayMove(from, to, promo, fromRemote = false) {
   if (!fromRemote && playState.mode === 'online' && onlineState.connected) {
     sendOnline({ type: 'move', from, to, promo: promo || null, wTime: playState.wTime, bTime: playState.bTime });
   }
+  (playState.clockStack = playState.clockStack || []).push({ w: playState.wTime, b: playState.bTime });
   if (prevTurn === 'w') playState.wTime += playState.tcInc;
   else playState.bTime += playState.tcInc;
 
@@ -3071,6 +3077,8 @@ function finishPlayGame(title, resStr) {
   playSound('end');
 
   if (!alreadySettled) {
+    const boundBefore = profilesData.list.find(x => x.id === playState.profileId) || getActiveProfile();
+    playState.settleSnapshot = { profileId: boundBefore.id, profile: JSON.parse(JSON.stringify(boundBefore)), historyId: null };
     const lvl = document.getElementById('bot-level-select').value;
     const bot = BOT_PROFILES[lvl];
     const names = playSideNames();
@@ -3084,6 +3092,7 @@ function finishPlayGame(title, resStr) {
       pgn: buildPgnFromMoves(playState.movesSan)
     };
     gameHistory.unshift(record);
+    if (playState.settleSnapshot) playState.settleSnapshot.historyId = record.id;
     saveHistory();
 
     let score = 0.5;
@@ -3131,11 +3140,20 @@ function flipPlayBoard() {
 function undoPlayMove() {
   if (playState.mode === 'online') { showToast('線上對局不能悔棋（無法同步對手）'); return; }
   if (playState.botThinking || playState.movesSan.length === 0) return;
-  if (playState.mode === 'bot' && playState.movesSan.length >= 2) {
+  const undoCount = (playState.mode === 'bot' && playState.movesSan.length >= 2) ? 2 : 1;
+  for (let i = 0; i < undoCount; i++) {
     playState.engine.undo(); playState.movesSan.pop();
-    playState.engine.undo(); playState.movesSan.pop();
-  } else {
-    playState.engine.undo(); playState.movesSan.pop();
+    const cs = (playState.clockStack || []).pop();
+    if (cs) { playState.wTime = cs.w; playState.bTime = cs.b; }
+  }
+  if (playState.settled && playState.settleSnapshot) {
+    const snap = playState.settleSnapshot;
+    const idx = profilesData.list.findIndex(x => x.id === snap.profileId);
+    if (idx >= 0) profilesData.list[idx] = snap.profile;
+    if (snap.historyId) { gameHistory = gameHistory.filter(g => g.id !== snap.historyId); saveHistory(); }
+    saveProfiles();
+    playState.settled = false;
+    playState.settleSnapshot = null;
   }
   playState.gameOver = false;
   document.getElementById('play-result-banner').classList.add('hidden');
@@ -4118,7 +4136,7 @@ function renderHistoryTable() {
           <td class="py-2.5 px-2 font-bold">${escapeHtml(g.white)} vs ${escapeHtml(g.black)}</td>
           <td class="py-2.5 px-2 font-mono font-bold text-cc-green">${escapeHtml(g.result)}</td>
           <td class="py-2.5 px-2 text-right">
-            <button onclick="openHistoryGame('${escapeHtml(g.id)}')" class="btn-cc px-3 py-1 text-[11px]">💎 免費回顧</button>
+            <button onclick="openHistoryGame('${String(g.id).replace(/[^A-Za-z0-9_-]/g,'')}')" class="btn-cc px-3 py-1 text-[11px]">💎 免費回顧</button>
           </td>
         </tr>
       `).join('')}
@@ -4471,7 +4489,7 @@ function onOnlineConnected(myColor, transport) {
 
 function handleOnlineData(data) {
   if (!data || typeof data !== 'object') return;
-  if (data.type !== 'bye' && !onlineTokenOk(data)) return;
+  if (!onlineTokenOk(data)) return;
   if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
   const senderColor = playState.playerColor === 'w' ? 'b' : 'w';
   if (data.type === 'hello') {
@@ -5716,14 +5734,14 @@ function renderProfileView() {
   document.getElementById('prof-list').innerHTML = profilesData.list.map(it => {
     const active = it.id === profilesData.activeId;
     return `<div class="flex items-center gap-2 p-2 rounded-lg border ${active ? 'bg-cc-hover border-cc-green' : 'bg-cc-card border-cc-border'}">
-      <button onclick="switchProfile('${escapeHtml(it.id)}')" class="flex-1 flex items-center gap-2 text-left min-w-0">
+      <button onclick="switchProfile('${String(it.id).replace(/[^A-Za-z0-9_-]/g,'')}')" class="flex-1 flex items-center gap-2 text-left min-w-0">
         <span class="text-lg">${escapeHtml(it.avatar)}</span>
         <div class="min-w-0 flex-1">
           <div class="text-xs font-bold truncate">${escapeHtml(it.name)} ${active ? '<span class="text-[10px] text-cc-green">● 使用中</span>' : ''}</div>
           <div class="text-[10px] font-mono text-amber-400">Elo ${escapeHtml(it.elo)} · ${escapeHtml(it.wins)}勝/${escapeHtml(it.losses)}負</div>
         </div>
       </button>
-      ${profilesData.list.length > 1 ? `<button onclick="deleteProfile('${escapeHtml(it.id)}')" class="text-xs text-cc-dim hover:text-red-400 px-1.5" title="刪除檔案">🗑</button>` : ''}
+      ${profilesData.list.length > 1 ? `<button onclick="deleteProfile('${String(it.id).replace(/[^A-Za-z0-9_-]/g,'')}')" class="text-xs text-cc-dim hover:text-red-400 px-1.5" title="刪除檔案">🗑</button>` : ''}
     </div>`;
   }).join('');
 
