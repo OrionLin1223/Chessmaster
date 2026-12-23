@@ -2825,8 +2825,8 @@ function renderPlayAll() {
     document.getElementById('play-top-name').textContent = botIsTop ? oppName : `你 (${topIsWhite?'白方':'黑方'})`;
     const myProfTop = getActiveProfile();
     document.getElementById('play-top-elo').textContent = botIsTop ? oppElo : `(${myProfTop.elo})`;
-    document.getElementById('play-bot-avatar').textContent = botIsTop ? '🧑' : bot.avatar;
-    document.getElementById('play-bot-name').textContent = botIsTop ? `你 (${topIsWhite?'黑方':'白方'})` : `電腦 · ${bot.name}`;
+    document.getElementById('play-bot-avatar').textContent = botIsTop ? '🧑' : oppAvatar;
+    document.getElementById('play-bot-name').textContent = botIsTop ? `你 (${topIsWhite?'黑方':'白方'})` : oppName;
     const myProf = getActiveProfile();
     document.getElementById('play-bot-elo').textContent = botIsTop ? `(${myProf.elo})` : oppElo;
   } else if (playState.mode === 'online') {
@@ -2996,8 +2996,8 @@ function finishPlayGame(title, resStr) {
   const record = {
     id: 'g_' + Date.now(),
     date: new Date().toLocaleString('zh-TW', { hour12: false }),
-    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : `電腦 ${bot.name}`) : '玩家 1',
-    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : `電腦 ${bot.name}`) : '玩家 2',
+    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 1',
+    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 2',
     result: resStr,
     title: `${title} (${playState.movesSan.length} 手)`,
     pgn: buildPgnFromMoves(playState.movesSan)
@@ -3011,7 +3011,7 @@ function finishPlayGame(title, resStr) {
       ? (activeCoach ? activeCoach.fide : bot.elo)
       : 1200;
     const oppName = playState.mode === 'bot'
-      ? (activeCoach ? activeCoach.name : `電腦 ${bot.name}`)
+      ? (activeCoach ? activeCoach.name : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`))
       : '線上朋友';
     let score = 0.5;
     if (resStr === '1-0') score = playState.playerColor === 'w' ? 1 : 0;
@@ -3088,8 +3088,8 @@ function reviewCurrentPlayedGame() {
   const bot = BOT_PROFILES[lvl];
   loadReviewFromPgn({
     title: '剛才的對局',
-    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : `電腦 ${bot.name}`) : '玩家 1',
-    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : `電腦 ${bot.name}`) : '玩家 2',
+    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 1',
+    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 2',
     pgn: buildPgnFromMoves(playState.movesSan)
   }, true);
   switchView('review');
