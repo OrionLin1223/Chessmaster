@@ -913,7 +913,7 @@ tailwind.config = {
 
             <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
               <div class="text-xs font-bold text-cc-muted mb-2">謎題主題列表</div>
-              <div id="puz-list" class="grid grid-cols-2 gap-2"></div>
+              <div id="puz-list" class="grid grid-cols-2 gap-2 max-h-[420px] overflow-y-auto pr-1"></div>
             </div>
           </div>
         </div>
@@ -2026,6 +2026,41 @@ PUZZLES[5] = {
   hint: '騎士跳到 f7！',
   moves: ['h6f7']
 };
+
+PUZZLES.push(
+{"title": "車的底線將殺", "rating": 600, "fen": "6k1/5ppp/8/8/8/8/8/3R2K1 w - - 0 1", "desc": "黑王被自己的兵擋住逃路，車一步結束。", "hint": "把車送到底線。", "moves": ["d1d8"], "id": 7},
+{"title": "后到 g7 將殺", "rating": 650, "fen": "6k1/5ppp/6QP/8/8/8/8/6K1 w - - 0 1", "desc": "白后就在黑王旁邊，g7 是致命格。", "hint": "皇后吃掉 g7 兵。", "moves": ["g6g7"], "id": 8},
+{"title": "兵吃兵將殺", "rating": 700, "fen": "7k/4N1pp/5P2/8/8/2B5/8/6K1 w - - 0 1", "desc": "小兵吃掉 g7，主教與騎士封住逃格。", "hint": "兵吃掉 g7。", "moves": ["f6g7"], "id": 9},
+{"title": "騎士角落將殺", "rating": 750, "fen": "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1", "desc": "騎士跳進去，黑王被自己的兵困住。", "hint": "騎士跳到 f7。", "moves": ["g5f7"], "id": 10},
+{"title": "后翼底線殺", "rating": 800, "fen": "1k6/ppp5/8/8/8/8/8/3R2K1 w - - 0 1", "desc": "黑王在后翼，底線同樣脆弱。", "hint": "車衝到底線 d8。", "moves": ["d1d8"], "id": 11},
+{"title": "阿拉伯將殺", "rating": 900, "fen": "7k/R5pp/4B3/6N1/8/8/8/6K1 w - - 0 1", "desc": "車與騎士配合的經典阿拉伯殺，騎士封住 g8 與 h7。", "hint": "車衝到 a8。", "moves": ["a7a8"], "id": 12},
+{"title": "悶殺變體", "rating": 950, "fen": "6rk/6pp/7N/8/8/8/8/6K1 w - - 0 1", "desc": "黑王被自己的車和兵包圍，騎士悶殺。", "hint": "騎士跳到 f7。", "moves": ["h6f7"], "id": 13},
+{"title": "后吃兵將殺", "rating": 700, "fen": "6k1/5ppp/7Q/8/8/2B5/8/6K1 w - - 0 1", "desc": "g7 兵是黑王的盾牌，也是弱點。", "hint": "皇后吃掉 g7。", "moves": ["h6g7"], "id": 14},
+{"title": "車衝底線殺", "rating": 850, "fen": "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", "desc": "底線沒有防守，車直接衝。", "hint": "車衝到 e8。", "moves": ["e1e8"], "id": 15},
+{"title": "后與車夾擊", "rating": 800, "fen": "6k1/5ppp/8/8/8/8/8/3Q1RK1 w - - 0 1", "desc": "后與車都在底線附近，選最致命的一步。", "hint": "皇后衝到底線 d8。", "moves": ["d1d8"], "id": 16},
+{"title": "走廊將殺", "rating": 900, "fen": "6k1/4B1pp/8/8/8/8/8/5RK1 w - - 0 1", "desc": "車沿 f 線衝上去，黑王被兵堵死。", "hint": "車衝到 f8。", "moves": ["f1f8"], "id": 17},
+{"title": "主教與車將殺", "rating": 950, "fen": "6k1/5ppp/8/8/2B5/8/8/3R2K1 w - - 0 1", "desc": "主教盯著 f7，車負責底線。", "hint": "車衝到底線。", "moves": ["d1d8"], "id": 18},
+{"title": "黑方底線反殺", "rating": 700, "fen": "3r2k1/8/8/8/8/8/5PPP/6K1 b - - 0 1", "desc": "換黑方出手，白王被自己的兵困住。", "hint": "黑車衝到底線 d1。", "moves": ["d8d1"], "id": 19},
+{"title": "黑后 g2 將殺", "rating": 650, "fen": "6qk/8/8/8/8/4n3/5PPP/6K1 b - - 0 1", "desc": "黑后瞄準 g2，騎士封住逃格。", "hint": "皇后吃掉 g2。", "moves": ["g8g2"], "id": 20},
+{"title": "騎士皇家捉雙", "rating": 900, "fen": "r3k3/8/8/8/2N5/8/8/4K3 w - - 0 1", "desc": "騎士同時攻擊黑王與黑車。", "hint": "騎士跳到 d6 將軍捉車。", "moves": ["c4d6"], "id": 21},
+{"title": "騎士捉雙后與王", "rating": 1000, "fen": "4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1", "desc": "騎士將軍的同時攻擊黑后。", "hint": "騎士跳 d5 吃后將軍。", "moves": ["c3d5"], "id": 22},
+{"title": "兵捉雙", "rating": 800, "fen": "4k3/8/8/3n1n2/4P3/8/8/4K3 w - - 0 1", "desc": "小兵往前一步，同時攻擊兩隻騎士。", "hint": "兵推進到 e5。", "moves": ["e4e5"], "id": 23},
+{"title": "主教牽制騎士", "rating": 1000, "fen": "4k3/8/2n5/8/8/8/B7/4K3 w - - 0 1", "desc": "主教牽制住騎士對黑王的保護線。", "hint": "主教走到 b5 牽制。", "moves": ["a2b3"], "id": 24},
+{"title": "車串打贏后", "rating": 1100, "fen": "4k3/4q3/8/8/8/8/8/4R1K1 w - - 0 1", "desc": "車串打黑王與黑后。", "hint": "車吃 e7 將軍。", "moves": ["e1e7"], "id": 25},
+{"title": "主教串打", "rating": 1100, "fen": "6k1/5q1p/8/8/8/1B6/8/6K1 w - - 0 1", "desc": "主教斜線串打王與后。", "hint": "主教吃 f7 將軍。", "moves": ["b3f7"], "id": 26},
+{"title": "閃擊贏后", "rating": 1150, "fen": "4k3/8/8/3q4/3N4/8/8/3R2K1 w - - 0 1", "desc": "騎士閃開露出車的攻擊，黑后無處逃。", "hint": "騎士跳 f5，露出車打后。", "moves": ["d4f5"], "id": 27},
+{"title": "閃將贏子", "rating": 1200, "fen": "4k3/8/8/q7/8/8/3B4/3R2K1 w - - 0 1", "desc": "主教閃開露出車的將軍，同時攻擊黑后。", "hint": "主教閃到 b4 將軍。", "moves": ["d2b4"], "id": 28},
+{"title": "吃掉無保護的后", "rating": 700, "fen": "4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1", "desc": "黑后沒有保護，直接吃掉。", "hint": "后吃后。", "moves": ["d1d5"], "id": 29},
+{"title": "吃掉無保護的車", "rating": 650, "fen": "4k3/8/8/8/3r4/8/8/3R1K2 w - - 0 1", "desc": "黑車孤軍深入，直接吃。", "hint": "車吃車。", "moves": ["d1d4"], "id": 30},
+{"title": "騎士吃后", "rating": 750, "fen": "4k3/8/8/8/3q4/5N2/8/4K3 w - - 0 1", "desc": "騎士正好攻擊黑后。", "hint": "騎士吃后。", "moves": ["f3d4"], "id": 31},
+{"title": "兵升變成后", "rating": 1000, "fen": "8/5P1k/8/8/8/8/8/6K1 w - - 0 1", "desc": "兵升變成后，局面大優。", "hint": "兵升后。", "moves": ["f7f8q"], "id": 32},
+{"title": "車吃兵將軍", "rating": 950, "fen": "6k1/6pp/5B2/8/8/8/8/6RK w - - 0 1", "desc": "車吃兵將軍，黑王被主教封住。", "hint": "車吃 g7。", "moves": ["g1g7"], "id": 33},
+{"title": "后吃車", "rating": 1000, "fen": "4k3/8/8/8/8/8/4K3/3Q3r w - - 0 1", "desc": "后吃掉角落的車。", "hint": "后吃 h1。", "moves": ["d1h1"], "id": 34},
+{"title": "黑方騎士捉雙", "rating": 950, "fen": "4k3/8/8/8/2n5/8/8/R3K3 b - - 0 1", "desc": "換黑方騎士捉雙白王與白車。", "hint": "黑騎士跳 d2 將軍捉車。", "moves": ["c4d2"], "id": 35},
+{"title": "困住黑后", "rating": 1300, "fen": "4k3/8/8/8/8/2P5/1q6/R3K3 w - - 0 1", "desc": "黑后深入敵陣，車攻擊它、兵封住逃路。", "hint": "車走到 b1 攻擊后。", "moves": ["a1b1"], "id": 36},
+{"title": "后將軍捉車", "rating": 1050, "fen": "r5k1/6pp/8/8/8/8/8/3Q2K1 w - - 0 1", "desc": "后到底線將軍，黑王躲開後車就被吃。", "hint": "后衝 d8 將軍。", "moves": ["d1d8"], "id": 37},
+{"title": "棄車引離兩步殺", "rating": 1250, "fen": "4r1k1/5ppp/8/8/8/8/3R1PPP/3Q2K1 w - - 0 1", "desc": "先棄車引開底線守衛，再后到底線將殺。", "hint": "車先衝 d8。", "moves": ["d2d8", "e8d8", "d1d8"], "id": 38}
+);
 
 const OPENINGS = [
   {
@@ -3611,6 +3646,16 @@ function handlePuzzleClick(sq) {
       puzState.selectedSq = null; puzState.legalTargets = []; puzState.hintArrow = null;
       puzState.step++;
       playSound('success');
+      if (puzState.step < p.moves.length) {
+        const opp = p.moves[puzState.step];
+        setTimeout(() => {
+          eng.makeMove(opp.slice(0,2), opp.slice(2,4), 'Q');
+          puzState.step++;
+          renderPuzzleBoard();
+        }, 550);
+        renderPuzzleBoard();
+        return;
+      }
       if (puzState.step >= p.moves.length) {
         puzState.solved = true;
         puzState.streak++;
