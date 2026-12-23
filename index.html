@@ -3871,8 +3871,14 @@ function ntfyTopicUrl() {
 }
 function publishNtfy(payload) {
   try {
-    fetch(ntfyTopicUrl(), { method: 'POST', body: JSON.stringify(payload), keepalive: true }).catch(() => {});
-  } catch (e) {}
+    fetch(ntfyTopicUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).then(r => setDiag('中繼B送出', payload.type + ' ' + r.status))
+      .catch(() => setDiag('中繼B送出', payload.type + ' 失敗'));
+  } catch (e) { setDiag('中繼B送出', '例外'); }
 }
 function activateNtfyRelay() {
   if (onlineState.ntfy || onlineState.connected || onlineState.leaving || !onlineState.roomCode) return;
@@ -3892,6 +3898,7 @@ function activateNtfyRelay() {
     if (!envelope || envelope.event !== 'message' || !envelope.message) return;
     try { data = JSON.parse(envelope.message); } catch (e) { return; }
     if (!data || data.from === onlineState.clientId) return;
+    setDiag('中繼B收到', data.type);
     if (data.type === 'relay-join') {
       if (onlineState.isHost) {
         if (!onlineState.connected) { onlineState.relayKind = 'ntfy'; onOnlineConnected('w', 'relay'); }
