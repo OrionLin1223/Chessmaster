@@ -465,6 +465,16 @@ tailwind.config = {
                 <div class="px-3 py-1.5 rounded bg-white text-neutral-900 font-mono font-bold text-base tabular-nums" id="play-bot-clock">10:00</div>
               </div>
 
+              <!-- Move Confirm Bar -->
+              <div id="play-confirm-bar" class="hidden sticky bottom-2 z-30 bg-cc-panel border-2 border-cc-green rounded-xl p-2.5 flex items-center gap-2 shadow-2xl">
+                <div class="flex-1 min-w-0">
+                  <div class="text-[11px] text-cc-muted">預覽走法（尚未落子）</div>
+                  <div id="play-confirm-san" class="text-base font-black truncate">—</div>
+                </div>
+                <button onclick="cancelPendingMove()" class="btn-sec px-4 py-3 text-sm font-bold shrink-0">✕ 取消</button>
+                <button onclick="confirmPendingMove()" class="btn-cc px-5 py-3 text-base font-black shrink-0">✓ 確認走棋</button>
+              </div>
+
               <!-- Live GM Coach Bubble -->
               <div id="play-coach-box" class="hidden mt-1 bg-cc-panel border border-cc-green/60 rounded-xl p-3 flex items-start gap-3">
                 <div id="play-coach-avatar" class="w-10 h-10 rounded-full bg-cc-green/20 border-2 border-cc-green flex items-center justify-center text-xl shrink-0">👑</div>
@@ -1086,6 +1096,14 @@ tailwind.config = {
               <div class="text-xs text-cc-muted">點擊棋子時標記可移動格子</div>
             </div>
             <input type="checkbox" id="opt-legal" checked onchange="updateSettings()" class="w-5 h-5 accent-[#81b64c] cursor-pointer">
+          </div>
+
+          <div class="flex items-center justify-between border-t border-cc-border pt-4">
+            <div>
+              <div class="text-sm font-bold">走棋確認鍵</div>
+              <div class="text-xs text-cc-muted">落子後先預覽，按確認才真正走出（像實體棋鐘）</div>
+            </div>
+            <input type="checkbox" id="opt-confirm" checked onchange="updateSettings()" class="w-5 h-5 accent-[#81b64c] cursor-pointer">
           </div>
 
           <div class="flex items-center justify-between border-t border-cc-border pt-4">
@@ -2328,7 +2346,8 @@ let settings = {
   theme: 'green',
   coords: true,
   legal: true,
-  sound: true
+  sound: true,
+  confirmMove: true
 };
 
 function loadSettings() {
@@ -2807,6 +2826,7 @@ function startNewPlayGame() {
   playState.movesSan = [];
   playState.resultText = null;
   playState.settled = false;
+  playState.pendingMove = null;
   playState.settleSnapshot = null;
   playState.clockStack = [];
   playState.clockPaused = false;
@@ -2922,14 +2942,21 @@ function renderPlayAll() {
   updateEvalBar('play-eval-fill', 'play-eval-top', 'play-eval-bot', playState.evalCp, playState.flipped);
 
   const arrows = playState.hintArrow ? [playState.hintArrow] : [];
-  renderBoard('play-board', playState.engine, {
+  const pm = playState.pendingMove;
+  renderBoard('play-board', pm ? pm.preview : playState.engine, {
     flipped: playState.flipped,
-    selectedSq: playState.selectedSq,
-    legalTargets: playState.legalTargets,
-    lastMove: playState.lastMove,
+    selectedSq: pm ? pm.from : playState.selectedSq,
+    legalTargets: pm ? [] : playState.legalTargets,
+    lastMove: pm ? { from: pm.from, to: pm.to } : playState.lastMove,
     arrows,
     onSquareClick: handlePlaySquareClick
   });
+  const cbar = document.getElementById('play-confirm-bar');
+  if (cbar) {
+    cbar.classList.toggle('hidden', !pm);
+    cbar.classList.toggle('flex', !!pm);
+    if (pm) document.getElementById('play-confirm-san').textContent = pm.san + '（' + pm.from + ' → ' + pm.to + '）';
+  }
 
   // Move list
   let html = '';
@@ -2951,7 +2978,7 @@ function renderPlayAll() {
 }
 
 function handlePlaySquareClick(sq) {
-  if (playState.gameOver || playState.botThinking) return;
+  if (playState.gameOver || playState.botThinking || playState.pendingMove) return;
   if (playState.mode === 'online' && onlineState.everConnected && !onlineState.connected) return;
   if ((playState.mode === 'bot' || playState.mode === 'online') && playState.engine.turn !== playState.playerColor) return;
 
@@ -2962,10 +2989,11 @@ function handlePlaySquareClick(sq) {
     const [fr, fc] = sqToCoord(playState.selectedSq);
     const movingPiece = playState.engine.board[fr][fc];
     const isPromo = pieceType(movingPiece) === 'P' && (r === 0 || r === 7);
+    const fromSq = playState.selectedSq;
     if (isPromo) {
-      openPromotionModal(pieceColor(movingPiece), promo => executePlayMove(playState.selectedSq, sq, promo));
+      openPromotionModal(pieceColor(movingPiece), promo => stageOrExecuteMove(fromSq, sq, promo));
     } else {
-      executePlayMove(playState.selectedSq, sq, null);
+      stageOrExecuteMove(fromSq, sq, null);
     }
     return;
   }
@@ -2992,6 +3020,29 @@ function openPromotionModal(color, cb) {
   box.querySelectorAll('button').forEach(btn => {
     btn.onclick = () => { modal.classList.add('hidden'); cb(btn.dataset.p); };
   });
+}
+
+function stageOrExecuteMove(from, to, promo) {
+  if (settings.confirmMove === false) { executePlayMove(from, to, promo); return; }
+  const preview = new ChessEngine(playState.engine.toFen());
+  const mv = preview.makeMove(from, to, promo);
+  if (!mv) return;
+  playState.pendingMove = { from, to, promo, san: mv.san, preview };
+  playState.selectedSq = null;
+  playState.legalTargets = [];
+  renderPlayAll();
+}
+function confirmPendingMove() {
+  const pm = playState.pendingMove;
+  if (!pm) return;
+  playState.pendingMove = null;
+  executePlayMove(pm.from, pm.to, pm.promo);
+}
+function cancelPendingMove() {
+  playState.pendingMove = null;
+  playState.selectedSq = null;
+  playState.legalTargets = [];
+  renderPlayAll();
 }
 
 function executePlayMove(from, to, promo, fromRemote = false) {
@@ -4172,6 +4223,7 @@ function renderThemePicker() {
   document.getElementById('opt-coords').checked = settings.coords;
   document.getElementById('opt-legal').checked = settings.legal;
   document.getElementById('opt-sound').checked = settings.sound;
+  const oc = document.getElementById('opt-confirm'); if (oc) oc.checked = settings.confirmMove !== false;
 }
 
 function setBoardTheme(t) {
@@ -4196,6 +4248,7 @@ function updateSettings() {
   settings.coords = document.getElementById('opt-coords').checked;
   settings.legal = document.getElementById('opt-legal').checked;
   settings.sound = document.getElementById('opt-sound').checked;
+  settings.confirmMove = document.getElementById('opt-confirm').checked;
   soundEnabled = settings.sound;
   saveSettings();
   document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
