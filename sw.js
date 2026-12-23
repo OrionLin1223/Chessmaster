@@ -1,4 +1,4 @@
-const CACHE = 'chessmaster-v1';
+const CACHE = 'chessmaster-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -19,8 +19,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Page navigations: network first so updates land immediately, cache as offline fallback.
-  if (req.mode === 'navigate') {
+  // Page navigations + manifest: network first so updates (incl. orientation) land immediately.
+  if (req.mode === 'navigate' || url.pathname.endsWith('manifest.webmanifest')) {
     event.respondWith(
       fetch(req)
         .then(res => {
@@ -28,7 +28,7 @@ self.addEventListener('fetch', event => {
           caches.open(CACHE).then(cache => cache.put('./index.html', copy));
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req).then(c => c || caches.match('./index.html')))
     );
     return;
   }
