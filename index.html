@@ -3490,6 +3490,18 @@ function updateSettings() {
 // ============================================================================
 // 13.5 ONLINE P2P MULTIPLAYER (PeerJS + Shareable Move Code Fallback)
 // ============================================================================
+const PEER_ICE_CONFIG = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  }
+};
+
 let onlineState = {
   peer: null,
   conn: null,
@@ -3598,7 +3610,7 @@ function hostOnlineRoom(retry) {
   setWaitStatus('正在建立房間...');
 
   try {
-    const peer = new Peer('chessmaster-tw-' + code.toLowerCase());
+    const peer = new Peer('chessmaster-tw-' + code.toLowerCase(), PEER_ICE_CONFIG);
     onlineState.peer = peer;
     peer.on('open', () => {
       setWaitStatus('⏳ 正在等待對方加入... 把連結或 QR Code 傳給朋友');
@@ -3658,12 +3670,21 @@ function joinOnlineRoom(codeArg) {
   }, 20000);
 
   try {
-    const peer = new Peer();
+    const peer = new Peer(PEER_ICE_CONFIG);
     onlineState.peer = peer;
     peer.on('open', () => {
-      const conn = peer.connect('chessmaster-tw-' + raw.toLowerCase(), { reliable: true });
-      onlineState.conn = conn;
-      setupOnlineConn(conn, 'b');
+      const attempt = () => {
+        const conn = peer.connect('chessmaster-tw-' + raw.toLowerCase(), { reliable: true });
+        onlineState.conn = conn;
+        setupOnlineConn(conn, 'b');
+      };
+      attempt();
+      setTimeout(() => {
+        if (!onlineState.connected && onlineState.peer === peer && !onlineState.leaving) {
+          setWaitStatus('⏳ 連線較慢，正在自動重試一次...');
+          attempt();
+        }
+      }, 8000);
     });
     peer.on('error', err => {
       if (onlineState.connected) return;
