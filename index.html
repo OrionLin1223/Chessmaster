@@ -3965,6 +3965,8 @@ function setEngineBadges(text, cls) {
 }
 
 function initStockfishWorker() {
+  if (sfState.initStarted) return;
+  sfState.initStarted = true;
   const sfUrl = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
   try {
     const blob = new Blob([`importScripts('${sfUrl}');`], { type: 'application/javascript' });
@@ -4528,6 +4530,7 @@ window.addEventListener('DOMContentLoaded', () => {
   renderLearnList();
   selectOpening(0);
   updateHomeStats();
+  initStockfishWorker();
   document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
   document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
 });
