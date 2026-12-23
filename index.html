@@ -6,6 +6,7 @@
 <title>ChessMaster 西洋棋 — 免費無限回顧</title>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 tailwind.config = {
   theme: {
@@ -177,7 +178,7 @@ tailwind.config = {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
     z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
   }
-  #play-result-banner.hidden, #donate-modal.hidden, #promo-modal.hidden, #pgn-modal.hidden, #level-modal.hidden { display: none !important; }
+  #play-result-banner.hidden, #donate-modal.hidden, #promo-modal.hidden, #pgn-modal.hidden, #level-modal.hidden, #online-room-display.hidden, #online-disconnect-banner.hidden { display: none !important; }
   .toast {
     background: #21201d; color: #fff; border: 1px solid #4e4b46;
     padding: 10px 18px; border-radius: 8px; font-size: 13px; font-weight: 600;
@@ -394,7 +395,7 @@ tailwind.config = {
                 </div>
                 <div class="flex gap-2">
                   <button onclick="reviewCurrentPlayedGame()" class="btn-cc px-4 py-2 text-sm">💎 免費回顧</button>
-                  <button onclick="startNewPlayGame()" class="btn-sec px-4 py-2 text-sm">再來一局</button>
+                  <button id="rematch-btn" onclick="requestRematch()" class="btn-sec px-4 py-2 text-sm">再來一局</button>
                 </div>
               </div>
             </div>
@@ -424,12 +425,35 @@ tailwind.config = {
                   <button onclick="hostOnlineRoom()" id="btn-host-room" class="btn-cc py-1.5 text-xs">建立房間 (白)</button>
                   <button onclick="leaveOnlineRoom()" id="btn-leave-room" class="btn-sec py-1.5 text-xs">中斷連線</button>
                 </div>
-                <div id="online-room-display" class="hidden flex items-center justify-between bg-cc-panel border border-cc-border rounded px-2.5 py-1.5">
-                  <div>
-                    <div class="text-[10px] text-cc-muted">房間代碼（傳給朋友）</div>
-                    <div id="online-room-code" class="font-mono font-black text-sm tracking-widest text-amber-400">----</div>
+                <div id="online-room-display" class="hidden flex-col gap-2 bg-cc-panel border border-cc-border rounded-lg p-2.5">
+                  <div id="online-wait-status" class="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                    <span id="online-wait-text">正在建立房間...</span>
                   </div>
-                  <button onclick="copyRoomCode()" class="btn-sec px-2.5 py-1 text-[11px]">複製</button>
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <div class="text-[10px] text-cc-muted">房間代碼</div>
+                      <div id="online-room-code" class="font-mono font-black text-base tracking-widest text-amber-400">----</div>
+                    </div>
+                    <button onclick="copyRoomCode()" class="btn-sec px-2.5 py-1 text-[11px]">複製代碼</button>
+                  </div>
+                  <div>
+                    <div class="text-[10px] text-cc-muted mb-1">邀請連結（朋友點開直接加入）</div>
+                    <div class="flex gap-1.5">
+                      <input id="online-invite-link" type="text" readonly class="flex-1 min-w-0 bg-cc-card border border-cc-border rounded px-2 py-1.5 text-[11px] font-mono focus:outline-none">
+                      <button onclick="copyInviteLink()" class="btn-sec px-2.5 py-1 text-[11px] shrink-0">📋 複製連結</button>
+                    </div>
+                  </div>
+                  <button onclick="shareInvite()" class="btn-cc w-full py-2 text-xs">📤 分享邀請給朋友（LINE / Discord…）</button>
+                  <div class="flex flex-col items-center gap-1 pt-1">
+                    <div id="online-qr" class="bg-white p-2 rounded-lg leading-none"></div>
+                    <div class="text-[10px] text-cc-muted">朋友掃描 QR Code 直接加入對局</div>
+                  </div>
+                </div>
+                <div id="online-disconnect-banner" class="hidden bg-red-900/40 border border-red-500/60 rounded-lg p-2.5 text-[11px] text-red-200">
+                  <div class="font-black mb-0.5">⚠ 與對手的連線已中斷</div>
+                  <div class="mb-2">對局已暫停。你可以重新建立房間邀請朋友，或用下方棋碼在 LINE 繼續這盤。</div>
+                  <button onclick="hostOnlineRoom()" class="btn-sec px-2.5 py-1 text-[11px]">重新建立房間</button>
                 </div>
                 <div class="flex gap-1.5">
                   <input id="online-join-input" type="text" placeholder="輸入朋友房號 (如 CM8A4K)" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2.5 py-1.5 text-xs font-mono uppercase focus:outline-none focus:border-cc-green">
@@ -2056,6 +2080,7 @@ function toggleMute() {
   soundEnabled = !soundEnabled;
   settings.sound = soundEnabled;
   saveSettings();
+  autoJoinFromInviteLink();
   document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
   document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
   const chk = document.getElementById('opt-sound');
@@ -2235,8 +2260,11 @@ function setTimeControl(base, inc) {
 function startNewPlayGame() {
   if (playState.timerId) { clearInterval(playState.timerId); playState.timerId = null; }
   playState.engine = new ChessEngine();
-  playState.playerColor = playState.playerPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : playState.playerPref;
-  playState.flipped = (playState.mode === 'bot' && playState.playerColor === 'b');
+  if (playState.mode !== 'online') {
+    playState.playerColor = playState.playerPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : playState.playerPref;
+  }
+  playState.flipped = (playState.playerColor === 'b' && playState.mode !== 'local');
+  resetRematchBtn();
   playState.selectedSq = null;
   playState.legalTargets = [];
   playState.lastMove = null;
@@ -3468,7 +3496,11 @@ let onlineState = {
   conn: null,
   roomCode: '',
   connected: false,
-  isHost: false
+  isHost: false,
+  leaving: false,
+  joinTimer: null,
+  rematchPending: false,
+  rematchIncoming: false
 };
 
 function setOnlineBadge(text, colorCls) {
@@ -3478,6 +3510,17 @@ function setOnlineBadge(text, colorCls) {
   el.className = `text-[10px] px-2 py-0.5 rounded-full font-bold ${colorCls}`;
 }
 
+function setWaitStatus(text, dotCls, textCls) {
+  const t = document.getElementById('online-wait-text');
+  const wrap = document.getElementById('online-wait-status');
+  if (t) t.textContent = text;
+  if (wrap) {
+    wrap.className = `flex items-center gap-1.5 text-[11px] font-bold ${textCls || 'text-amber-300'}`;
+    const dot = wrap.querySelector('span');
+    if (dot) dot.className = `w-2 h-2 rounded-full shrink-0 ${dotCls || 'bg-amber-400 animate-pulse'}`;
+  }
+}
+
 function genRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = 'CM';
@@ -3485,42 +3528,112 @@ function genRoomCode() {
   return out;
 }
 
-function hostOnlineRoom() {
+function inviteUrlFor(code) {
+  const base = location.origin && location.origin !== 'null'
+    ? location.origin + location.pathname
+    : location.href.split(/[?#]/)[0];
+  return base + '?room=' + encodeURIComponent(code);
+}
+
+function renderInvitePanel(code) {
+  const disp = document.getElementById('online-room-display');
+  disp.classList.remove('hidden');
+  disp.style.display = 'flex';
+  document.getElementById('online-room-code').textContent = code;
+  document.getElementById('online-invite-link').value = inviteUrlFor(code);
+  const qrBox = document.getElementById('online-qr');
+  qrBox.innerHTML = '';
+  if (typeof QRCode !== 'undefined') {
+    try {
+      new QRCode(qrBox, { text: inviteUrlFor(code), width: 148, height: 148, correctLevel: QRCode.CorrectLevel.M });
+    } catch (e) { qrBox.textContent = 'QR Code 產生失敗，請改傳連結'; }
+  } else {
+    qrBox.textContent = 'QR Code 載入失敗，請改傳連結';
+  }
+}
+
+function copyInviteLink() {
+  if (onlineState.roomCode) copyTextFallback(inviteUrlFor(onlineState.roomCode));
+}
+
+async function shareInvite() {
+  if (!onlineState.roomCode) return;
+  const url = inviteUrlFor(onlineState.roomCode);
+  const shareData = {
+    title: 'ChessMaster 西洋棋對局邀請',
+    text: `來跟我下西洋棋！點連結直接加入對局（房間代碼 ${onlineState.roomCode}）`,
+    url
+  };
+  if (navigator.share) {
+    try { await navigator.share(shareData); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  copyTextFallback(shareData.text + '\n' + url);
+  showToast('此裝置不支援系統分享，已複製邀請文字，貼到 LINE / Discord 即可');
+}
+
+function hideDisconnectBanner() {
+  const b = document.getElementById('online-disconnect-banner');
+  if (b) b.classList.add('hidden');
+}
+
+function showDisconnectBanner() {
+  const b = document.getElementById('online-disconnect-banner');
+  if (b) b.classList.remove('hidden');
+}
+
+function hostOnlineRoom(retry) {
   leaveOnlineRoom(false);
+  hideDisconnectBanner();
   if (typeof Peer === 'undefined') {
     setOnlineBadge('P2P 載入失敗', 'bg-red-900/60 text-red-200');
-    showToast('目前環境無法載入 PeerJS，請改用「棋碼」在 LINE 互傳或將 HTML 傳給朋友開啟');
+    showToast('目前環境無法載入 PeerJS，請改用「棋碼」在 LINE 互傳');
     return;
   }
   const code = genRoomCode();
   onlineState.roomCode = code;
   onlineState.isHost = true;
+  onlineState.leaving = false;
   setOnlineBadge('等待朋友加入...', 'bg-amber-900/60 text-amber-200');
-  document.getElementById('online-room-display').classList.remove('hidden');
-  document.getElementById('online-room-code').textContent = code;
+  renderInvitePanel(code);
+  setWaitStatus('正在建立房間...');
 
   try {
     const peer = new Peer('chessmaster-tw-' + code.toLowerCase());
     onlineState.peer = peer;
     peer.on('open', () => {
-      showToast(`房間 ${code} 已建立！把代碼傳給朋友即可連線`);
+      setWaitStatus('⏳ 正在等待對方加入... 把連結或 QR Code 傳給朋友');
+      showToast(`房間 ${code} 已建立！傳連結或 QR Code 給朋友即可`);
     });
     peer.on('connection', conn => {
+      if (onlineState.connected) { try { conn.close(); } catch (e) {} return; }
       onlineState.conn = conn;
+      setWaitStatus('朋友正在連線進來...');
       setupOnlineConn(conn, 'w');
     });
+    peer.on('disconnected', () => {
+      if (!onlineState.leaving && !onlineState.connected) {
+        setWaitStatus('⚠ 與連線伺服器中斷，正在嘗試恢復...', 'bg-red-400 animate-pulse', 'text-red-300');
+        try { peer.reconnect(); } catch (e) {}
+      }
+    });
     peer.on('error', err => {
+      if (err && err.type === 'unavailable-id' && !retry) {
+        hostOnlineRoom(true);
+        return;
+      }
       setOnlineBadge('連線受阻 (可用棋碼)', 'bg-red-900/60 text-red-200');
+      setWaitStatus('⚠ 房間建立失敗，請再按一次「建立房間」或改用棋碼', 'bg-red-400', 'text-red-300');
       showToast('P2P 信令連線失敗，可改用下方「棋碼」模式互傳對戰');
     });
   } catch (e) {
     setOnlineBadge('連線受阻 (可用棋碼)', 'bg-red-900/60 text-red-200');
-    showToast('無法建立 P2P 連線，請改用棋碼模式');
+    setWaitStatus('⚠ 無法建立房間，請改用棋碼模式', 'bg-red-400', 'text-red-300');
   }
 }
 
-function joinOnlineRoom() {
-  const raw = (document.getElementById('online-join-input').value || '').trim().toUpperCase();
+function joinOnlineRoom(codeArg) {
+  const raw = (codeArg || document.getElementById('online-join-input').value || '').trim().toUpperCase();
   if (!raw) { showToast('請輸入朋友提供的房間代碼'); return; }
   if (typeof Peer === 'undefined') {
     setOnlineBadge('P2P 載入失敗', 'bg-red-900/60 text-red-200');
@@ -3528,9 +3641,22 @@ function joinOnlineRoom() {
     return;
   }
   leaveOnlineRoom(false);
+  hideDisconnectBanner();
   onlineState.roomCode = raw;
   onlineState.isHost = false;
+  onlineState.leaving = false;
+  document.getElementById('online-join-input').value = raw;
   setOnlineBadge('連線中...', 'bg-amber-900/60 text-amber-200');
+  renderInvitePanel(raw);
+  setWaitStatus(`⏳ 正在加入朋友的房間 ${raw}...`);
+
+  onlineState.joinTimer = setTimeout(() => {
+    if (!onlineState.connected) {
+      setOnlineBadge('連線逾時', 'bg-red-900/60 text-red-200');
+      setWaitStatus('⚠ 連不上房間：朋友可能還沒建立好，或已離開。請確認連結後再試一次', 'bg-red-400', 'text-red-300');
+      showToast('連線逾時，請確認朋友的房間還開著');
+    }
+  }, 20000);
 
   try {
     const peer = new Peer();
@@ -3540,26 +3666,33 @@ function joinOnlineRoom() {
       onlineState.conn = conn;
       setupOnlineConn(conn, 'b');
     });
-    peer.on('error', () => {
+    peer.on('error', err => {
+      if (onlineState.connected) return;
+      clearTimeout(onlineState.joinTimer);
       setOnlineBadge('找不到房間 / 受阻', 'bg-red-900/60 text-red-200');
-      showToast('找不到該房間或網路受阻，請確認代碼或改用棋碼模式');
+      setWaitStatus('⚠ 找不到這個房間：連結可能過期，或朋友已離開。請朋友重新傳一次邀請', 'bg-red-400', 'text-red-300');
+      showToast('找不到該房間，請確認代碼或請朋友重新邀請');
     });
   } catch (e) {
     setOnlineBadge('連線受阻 (可用棋碼)', 'bg-red-900/60 text-red-200');
+    setWaitStatus('⚠ 無法連線，請改用棋碼模式', 'bg-red-400', 'text-red-300');
   }
 }
 
 function setupOnlineConn(conn, myColor) {
   conn.on('open', () => {
+    clearTimeout(onlineState.joinTimer);
     onlineState.connected = true;
+    hideDisconnectBanner();
     playState.mode = 'online';
     playState.playerColor = myColor;
-    playState.flipped = (myColor === 'b');
+    setPlayMode('online');
     setOnlineBadge('🟢 已連線對戰中', 'bg-cc-green/30 text-cc-green');
+    setWaitStatus(`🟢 對方已加入！你執${myColor === 'w' ? '白' : '黑'}方，對局開始`, 'bg-cc-green', 'text-cc-green');
     showToast(`連線成功！你執${myColor === 'w' ? '白' : '黑'}方，開始對局！`);
     startNewPlayGame();
     if (onlineState.isHost) {
-      conn.send({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc });
+      conn.send({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: myColor });
     }
   });
   conn.on('data', data => {
@@ -3569,8 +3702,8 @@ function setupOnlineConn(conn, myColor) {
       playState.tcInc = data.tcInc;
       playState.wTime = data.tcBase;
       playState.bTime = data.tcBase;
-      playState.playerColor = 'b';
-      playState.flipped = true;
+      playState.playerColor = data.hostColor === 'b' ? 'w' : 'b';
+      playState.flipped = (playState.playerColor === 'b');
       renderPlayAll();
     } else if (data.type === 'move') {
       if (typeof data.wTime === 'number') playState.wTime = data.wTime;
@@ -3578,23 +3711,86 @@ function setupOnlineConn(conn, myColor) {
       executePlayMove(data.from, data.to, data.promo || null, true);
     } else if (data.type === 'resign') {
       finishPlayGame(data.loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', data.loser === 'w' ? '0-1' : '1-0');
+    } else if (data.type === 'rematch-request') {
+      onlineState.rematchIncoming = true;
+      const btn = document.getElementById('rematch-btn');
+      if (btn) { btn.textContent = '✅ 接受再來一局（交換顏色）'; btn.disabled = false; }
+      const sub = document.getElementById('play-result-sub');
+      if (sub) sub.textContent = '對手邀請你再來一局（交換顏色），點「接受再來一局」開始。';
+      showToast('對手邀請你再來一局！');
+    } else if (data.type === 'rematch-accept') {
+      startOnlineRematch(data.acceptorColor === 'w' ? 'b' : 'w');
+    } else if (data.type === 'bye') {
+      handleOnlineDisconnect();
     }
   });
-  conn.on('close', () => {
-    onlineState.connected = false;
-    setOnlineBadge('對手已離線', 'bg-red-900/60 text-red-200');
-    showToast('與朋友的連線已中斷');
-    renderPlayAll();
-  });
+  conn.on('close', () => handleOnlineDisconnect());
+  conn.on('error', () => handleOnlineDisconnect());
+}
+
+function handleOnlineDisconnect() {
+  if (onlineState.leaving || !onlineState.connected) return;
+  onlineState.connected = false;
+  onlineState.rematchPending = false;
+  onlineState.rematchIncoming = false;
+  setOnlineBadge('🔴 對手已離線', 'bg-red-900/60 text-red-200');
+  setWaitStatus('🔴 對手已離線或網路中斷，對局已暫停', 'bg-red-400', 'text-red-300');
+  showDisconnectBanner();
+  showToast('⚠ 與對手的連線已中斷');
+  renderPlayAll();
+}
+
+function resetRematchBtn() {
+  onlineState.rematchPending = false;
+  onlineState.rematchIncoming = false;
+  const btn = document.getElementById('rematch-btn');
+  if (btn) { btn.textContent = '再來一局'; btn.disabled = false; }
+}
+
+function startOnlineRematch(myNewColor) {
+  playState.mode = 'online';
+  playState.playerColor = myNewColor;
+  setWaitStatus(`🟢 再來一局！這局你執${myNewColor === 'w' ? '白' : '黑'}方`, 'bg-cc-green', 'text-cc-green');
+  showToast(`再來一局！你執${myNewColor === 'w' ? '白' : '黑'}方`);
+  startNewPlayGame();
+}
+
+function requestRematch() {
+  if (playState.mode !== 'online') { startNewPlayGame(); return; }
+  if (!onlineState.connected || !onlineState.conn) {
+    showToast('對手已離線，無法再來一局。請重新建立房間邀請朋友');
+    showDisconnectBanner();
+    return;
+  }
+  const btn = document.getElementById('rematch-btn');
+  if (onlineState.rematchIncoming) {
+    const myNewColor = playState.playerColor === 'w' ? 'b' : 'w';
+    try { onlineState.conn.send({ type: 'rematch-accept', acceptorColor: myNewColor }); } catch (e) {}
+    startOnlineRematch(myNewColor);
+    return;
+  }
+  if (onlineState.rematchPending) return;
+  onlineState.rematchPending = true;
+  try { onlineState.conn.send({ type: 'rematch-request' }); } catch (e) {}
+  if (btn) { btn.textContent = '⏳ 已邀請，等待對手接受...'; btn.disabled = true; }
+  showToast('已送出再來一局邀請，等待對手接受');
 }
 
 function leaveOnlineRoom(notify = true) {
-  if (onlineState.conn) { try { onlineState.conn.close(); } catch (e) {} onlineState.conn = null; }
+  onlineState.leaving = true;
+  clearTimeout(onlineState.joinTimer);
+  if (onlineState.conn) {
+    try { onlineState.conn.send({ type: 'bye' }); } catch (e) {}
+    try { onlineState.conn.close(); } catch (e) {}
+    onlineState.conn = null;
+  }
   if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (e) {} onlineState.peer = null; }
   onlineState.connected = false;
   onlineState.roomCode = '';
+  onlineState.rematchPending = false;
+  onlineState.rematchIncoming = false;
   const disp = document.getElementById('online-room-display');
-  if (disp) disp.classList.add('hidden');
+  if (disp) { disp.classList.add('hidden'); disp.style.display = 'none'; }
   setOnlineBadge('尚未連線', 'bg-cc-hover text-cc-muted');
   if (notify) showToast('已中斷連線');
 }
@@ -4308,6 +4504,8 @@ function loadProfiles() {
 }
 
 function maybeShowLevelModal() {
+  // Invited via ?room= link: join first, ask level on a later visit.
+  try { if (new URLSearchParams(location.search).get('room')) return; } catch (e) {}
   const ap = getActiveProfile();
   const games = (ap.wins || 0) + (ap.draws || 0) + (ap.losses || 0);
   if (ap.levelChosen) return;
@@ -4565,6 +4763,20 @@ function goDonateLink(kind) {
   } catch (e) {
     showToast('請手動開啟收款網址：' + url);
   }
+}
+
+
+function autoJoinFromInviteLink() {
+  try {
+    const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,8}$/.test(room)) return;
+    switchView('play');
+    setPlayMode('online');
+    showToast(`正在加入朋友的房間 ${room}...`);
+    joinOnlineRoom(room);
+    // Clean the URL so a refresh doesn't silently re-join a stale room.
+    history.replaceState(null, '', location.pathname);
+  } catch (e) {}
 }
 
 // ============================================================================
