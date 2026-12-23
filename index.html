@@ -3870,14 +3870,16 @@ function ntfyTopicUrl() {
   return 'https://ntfy.sh/chessmaster-tw-' + onlineState.roomCode.toLowerCase();
 }
 function publishNtfy(payload) {
+  const url = ntfyTopicUrl() + '/publish?message=' + encodeURIComponent(JSON.stringify(payload));
   try {
-    fetch(ntfyTopicUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(payload),
-      keepalive: true
-    }).then(r => setDiag('中繼B送出', payload.type + ' ' + r.status))
-      .catch(() => setDiag('中繼B送出', payload.type + ' 失敗'));
+    fetch(url, { method: 'GET', keepalive: true })
+      .then(r => setDiag('中繼B送出', payload.type + ' ' + r.status))
+      .catch(() => {
+        // Retry opaque (no-cors): request still reaches the relay.
+        fetch(url, { method: 'GET', mode: 'no-cors', keepalive: true })
+          .then(() => setDiag('中繼B送出', payload.type + ' 已送(不透明)'))
+          .catch(() => setDiag('中繼B送出', payload.type + ' 失敗'));
+      });
   } catch (e) { setDiag('中繼B送出', '例外'); }
 }
 function activateNtfyRelay() {
