@@ -550,7 +550,7 @@ tailwind.config = {
                   <button onclick="hostOnlineRoom()" class="btn-sec px-2.5 py-1 text-[11px]">重新建立房間</button>
                 </div>
                 <div class="flex gap-1.5">
-                  <input id="online-join-input" type="text" placeholder="輸入朋友房號 (8 碼，如 CM8A4K9P)" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2.5 py-1.5 text-xs font-mono uppercase focus:outline-none focus:border-cc-green">
+                  <input id="online-join-input" type="text" placeholder="輸入朋友的 8 碼房號" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2.5 py-1.5 text-xs font-mono uppercase focus:outline-none focus:border-cc-green">
                   <button onclick="joinOnlineRoom()" class="btn-sec px-3 py-1.5 text-xs shrink-0">加入 (黑)</button>
                 </div>
                 <div class="border-t border-cc-border pt-2 flex flex-col gap-1.5">
@@ -2952,7 +2952,7 @@ function renderPlayAll() {
 
 function handlePlaySquareClick(sq) {
   if (playState.gameOver || playState.botThinking) return;
-  if (playState.mode === 'online' && !onlineState.connected) return;
+  if (playState.mode === 'online' && onlineState.everConnected && !onlineState.connected) return;
   if ((playState.mode === 'bot' || playState.mode === 'online') && playState.engine.turn !== playState.playerColor) return;
 
   const [r, c] = sqToCoord(sq);
@@ -4471,6 +4471,7 @@ function onOnlineConnected(myColor, transport) {
   if (onlineState.connected) return;
   clearTimeout(onlineState.joinTimer);
   onlineState.connected = true;
+  onlineState.everConnected = true;
   onlineState.transport = transport;
   hideDisconnectBanner();
   playState.mode = 'online';
@@ -4496,6 +4497,7 @@ function handleOnlineData(data) {
     return;
   } else if (data.type === 'init') {
     if (onlineState.isHost || onlineState.initDone || playState.movesSan.length > 0) return;
+    if (onlineState.hostSenderId && data.senderId !== onlineState.hostSenderId) return;
     onlineState.initDone = true;
     if (!onlineState.connected) onOnlineConnected(data.hostColor === 'b' ? 'w' : 'b', onlineState.transport || 'relay');
     if (typeof data.tcBase === 'number' && data.tcBase >= 0 && data.tcBase <= 86400) playState.tcBase = data.tcBase;
@@ -4613,7 +4615,7 @@ function activateRelayFallback(brokerIdx) {
       return;
     }
     if (data.type === 'relay-host') {
-      if (!onlineState.isHost && !onlineState.connected && onlineTokenOk(data)) publishRelay({ type: 'relay-join' });
+      if (!onlineState.isHost && !onlineState.connected && onlineTokenOk(data)) { onlineState.hostSenderId = data.senderId || ''; publishRelay({ type: 'relay-join' }); }
       return;
     }
     handleOnlineData(data);
@@ -4685,6 +4687,7 @@ function activateNtfyRelay() {
     }
     if (data.type === 'relay-host') {
       if (!onlineState.isHost && !onlineState.connected && onlineTokenOk(data)) {
+        onlineState.hostSenderId = data.senderId || '';
         publishNtfy({ type: 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
       }
       return;
@@ -4772,6 +4775,8 @@ function leaveOnlineRoom(notify = true) {
   onlineState.transport = '';
   if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (e) {} onlineState.peer = null; }
   onlineState.connected = false;
+  onlineState.everConnected = false;
+  onlineState.hostSenderId = '';
   onlineState.roomCode = '';
   onlineState.roomToken = '';
   onlineState.peerHasToken = false;
@@ -4786,6 +4791,7 @@ function leaveOnlineRoom(notify = true) {
   const disp = document.getElementById('online-room-display');
   if (disp) { disp.classList.add('hidden'); disp.style.display = 'none'; }
   setOnlineBadge('尚未連線', 'bg-cc-hover text-cc-muted');
+  setTimeout(() => { onlineState.leaving = false; }, 600);
   if (notify) showToast('已中斷連線');
 }
 
