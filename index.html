@@ -5777,9 +5777,7 @@ function recordPlayerMatch(score, oppElo, oppName, profileId) {
   const totalGames = p.wins + p.draws + p.losses;
   const K = totalGames < 30 ? 32 : 16;
   const expected = 1 / (1 + Math.pow(10, (oppElo - p.elo) / 400));
-  let delta = Math.round(K * (score - expected));
-  if (score === 1 && delta < 1) delta = 1;   // winning always gains at least 1
-  if (score === 0 && delta > -1) delta = -1; // losing always drops at least 1
+  const delta = Math.round(K * (score - expected));
   p.elo = Math.max(100, p.elo + delta);
   if (p.elo > p.peakElo) p.peakElo = p.elo;
   p.eloHistory = Array.isArray(p.eloHistory) ? p.eloHistory : [400];
