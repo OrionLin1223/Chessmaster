@@ -374,9 +374,6 @@ tailwind.config = {
                 <button onclick="openDonateModal()" class="py-3.5 px-5 text-base font-black rounded-lg bg-amber-500 hover:bg-amber-400 text-black shadow flex items-center justify-center gap-3 transition">
                   <span>☕</span> <span>請我喝杯咖啡，支持 ChessMaster</span>
                 </button>
-                <button id="install-btn" onclick="installApp()" class="hidden py-3 px-5 text-sm font-black rounded-lg bg-cc-card border border-cc-border hover:border-cc-green text-white items-center justify-center gap-2">
-                  📲 加到手機主畫面（像 App 一樣開）
-                </button>
                 <div class="grid grid-cols-2 gap-3 mt-1">
                   <button onclick="switchView('puzzles')" class="btn-sec py-2.5 px-3 text-sm flex items-center justify-center gap-2">
                     <span>🧩</span> 戰術謎題
@@ -2336,28 +2333,6 @@ function attachBoardDrag(container, engine, onSquareClick) {
   container.addEventListener('pointercancel', finish);
 }
 
-// PWA install prompt
-let deferredInstallPrompt = null;
-window.addEventListener('beforeinstallprompt', ev => {
-  ev.preventDefault();
-  deferredInstallPrompt = ev;
-  const btn = document.getElementById('install-btn');
-  if (btn) { btn.classList.remove('hidden'); btn.classList.add('flex'); }
-});
-window.addEventListener('appinstalled', () => {
-  const btn = document.getElementById('install-btn');
-  if (btn) btn.classList.add('hidden');
-  showToast('已加到主畫面，之後點圖示就能開 ChessMaster！');
-});
-async function installApp() {
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    try { await deferredInstallPrompt.userChoice; } catch (e) {}
-    deferredInstallPrompt = null;
-    return;
-  }
-  showToast('iPhone：點 Safari 分享鈕 →「加入主畫面」；Android：瀏覽器選單 →「安裝應用程式」');
-}
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
