@@ -1,5 +1,5 @@
-const CACHE = 'chessmaster-v2';
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'chessmaster-v3';
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './favicon.ico', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));
@@ -24,8 +24,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(req)
         .then(res => {
-          const copy = res.clone();
-          caches.open(CACHE).then(cache => cache.put('./index.html', copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then(cache => cache.put('./index.html', copy));
+          }
           return res;
         })
         .catch(() => caches.match(req).then(c => c || caches.match('./index.html')))
@@ -35,8 +37,10 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     caches.match(req).then(cached => cached || fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(cache => cache.put(req, copy));
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then(cache => cache.put(req, copy));
+      }
       return res;
     }))
   );

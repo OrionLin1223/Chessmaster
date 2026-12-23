@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ChessMaster">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>ChessMaster 西洋棋 — 免費無限回顧</title>
@@ -1101,6 +1103,7 @@ tailwind.config = {
         <p>ChessMaster 為個人開發的免費西洋棋工具，與 Chess.com、Lichess 等平台無隸屬或合作關係；文中提及之名稱僅供說明棋譜來源。</p>
         <p class="mt-1.5">對局分析使用開源引擎 <a href="https://github.com/official-stockfish/Stockfish" target="_blank" rel="noopener noreferrer" class="underline hover:text-cc-muted">Stockfish</a>（<a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-cc-muted">GNU GPL v3</a> 授權，原始碼見連結）。</p>
         <p class="mt-1.5">隱私說明：本站不需註冊帳號；設定、對局紀錄與 Elo 檔案僅儲存在你瀏覽器的 localStorage，不會上傳至本站伺服器。線上對弈優先使用 PeerJS 點對點連線（對手可能得知你的 IP 位址）；若網路阻擋直連，會改用公開中繼伺服器轉傳棋步訊息。請勿與陌生人分享對弈代碼以外的個人資訊。</p>
+        <p class="mt-1.5">規則說明：本網站採自動判和——連續 50 步（100 半步）無吃子或兵移動、或同一局面出現三次時，系統自動判和，不需棋手主張。</p>
         <p class="mt-1.5">贊助說明：贊助為自願支持網站開發與維護，不提供商品、會員資格或其他對價權益；付款由 Portaly 處理並開立發票。</p>
       </footer>
 
@@ -1179,6 +1182,7 @@ tailwind.config = {
     </div>
   </div>
 
+  <div id="offline-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7f1d1d;color:#fff;text-align:center;padding:8px 12px;font-size:13px;font-weight:700;">⚠ 目前離線：部分功能（連線對弈、引擎與樣式 CDN）可能無法載入，連上網路後重新整理即可。</div>
   <div id="toast-box"></div>
 
 <script>
@@ -1331,7 +1335,15 @@ class ChessEngine {
       if (empty) s += empty;
       if (r < 7) s += '/';
     }
-    return `${s} ${this.turn} ${this.castling} ${this.ep || '-'}`;
+    let epKey = '-';
+    if (this.ep) {
+      const [er, ec] = sqToCoord(this.ep);
+      const pawnRow = this.turn === 'w' ? er + 1 : er - 1;
+      const pawn = this.turn === 'w' ? 'P' : 'p';
+      if ((inBounds(pawnRow, ec - 1) && this.board[pawnRow][ec - 1] === pawn) ||
+          (inBounds(pawnRow, ec + 1) && this.board[pawnRow][ec + 1] === pawn)) epKey = this.ep;
+    }
+    return `${s} ${this.turn} ${this.castling} ${epKey}`;
   }
 
   _recordPos() {
@@ -1637,7 +1649,7 @@ class ChessEngine {
   }
 
   makeSanMove(rawSan) {
-    const clean = rawSan.replace(/[+#!?]+$/g, '').replace(/0-0-0/g, 'O-O-O').replace(/0-0/g, 'O-O').trim();
+    const clean = rawSan.replace(/[+#!?]+$/g, '').replace(/0-0-0/g, 'O-O-O').replace(/0-0/g, 'O-O').trim().replace(/([18])([QRBN])$/, '$1=$2');
     const all = this.legalMoves();
     for (const m of all) {
       const s = this.computeSan(m, all).replace(/[+#!?]+$/g, '');
@@ -1975,11 +1987,11 @@ const PUZZLES = [
   },
   {
     id: 2,
-    title: '皇家捉雙 (Knight Fork)',
+    title: '騎士吃無保護的后',
     rating: 950,
     fen: 'r3k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1',
-    desc: '用你的騎士同時攻擊黑王與黑后！',
-    hint: '檢查騎士跳到 c7 或 d5？不，先看 d5 是否安全，或用 Nc3 吃后！',
+    desc: '黑后站在 d5 沒有任何保護，用騎士直接吃掉它！',
+    hint: '騎士從 c3 跳到 d5 吃后，黑方無法回吃。',
     moves: ['c3d5']
   },
   {
@@ -2057,7 +2069,7 @@ PUZZLES.push(
 {"title": "騎士皇家捉雙", "rating": 900, "fen": "r3k3/8/8/8/2N5/8/8/4K3 w - - 0 1", "desc": "騎士同時攻擊黑王與黑車。", "hint": "騎士跳到 d6 將軍捉車。", "moves": ["c4d6"], "id": 21},
 {"title": "騎士捉雙后與王", "rating": 1000, "fen": "4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1", "desc": "騎士將軍的同時攻擊黑后。", "hint": "騎士跳 d5 吃后將軍。", "moves": ["c3d5"], "id": 22},
 {"title": "兵捉雙", "rating": 800, "fen": "4k3/8/8/3n1n2/4P3/8/8/4K3 w - - 0 1", "desc": "小兵往前一步，同時攻擊兩隻騎士。", "hint": "兵推進到 e5。", "moves": ["e4e5"], "id": 23},
-{"title": "主教牽制騎士", "rating": 1000, "fen": "4k3/8/2n5/8/8/8/B7/4K3 w - - 0 1", "desc": "主教牽制住騎士對黑王的保護線。", "hint": "主教走到 b5 牽制。", "moves": ["a2b3"], "id": 24},
+{"title": "主教牽制騎士", "rating": 1000, "fen": "4k3/8/2n5/8/B7/8/8/4K3 w - - 0 1", "desc": "主教走到 b5，沿斜線 b5-c6-d7-e8 把黑騎士牽制在黑王前面，騎士一動就露王。", "hint": "主教從 a4 走到 b5 牽制 c6 的騎士。", "moves": ["a4b5"], "id": 24},
 {"title": "車串打贏后", "rating": 1100, "fen": "4k3/4q3/8/8/8/8/8/4R1K1 w - - 0 1", "desc": "車串打黑王與黑后。", "hint": "車吃 e7 將軍。", "moves": ["e1e7"], "id": 25},
 {"title": "主教串打", "rating": 1100, "fen": "6k1/5q1p/8/8/8/1B6/8/6K1 w - - 0 1", "desc": "主教斜線串打王與后。", "hint": "主教吃 f7 將軍。", "moves": ["b3f7"], "id": 26},
 {"title": "閃擊贏后", "rating": 1150, "fen": "4k3/8/8/3q4/3N4/8/8/3R2K1 w - - 0 1", "desc": "騎士閃開露出車的攻擊，黑后無處逃。", "hint": "騎士跳 f5，露出車打后。", "moves": ["d4f5"], "id": 27},
@@ -2071,7 +2083,7 @@ PUZZLES.push(
 {"title": "黑方騎士捉雙", "rating": 950, "fen": "4k3/8/8/8/2n5/8/8/R3K3 b - - 0 1", "desc": "換黑方騎士捉雙白王與白車。", "hint": "黑騎士跳 d2 將軍捉車。", "moves": ["c4d2"], "id": 35},
 {"title": "困住黑后", "rating": 1300, "fen": "4k3/8/8/8/8/2P5/1q6/R3K3 w - - 0 1", "desc": "黑后深入敵陣，車攻擊它、兵封住逃路。", "hint": "車走到 b1 攻擊后。", "moves": ["a1b1"], "id": 36},
 {"title": "后將軍捉車", "rating": 1050, "fen": "r5k1/6pp/8/8/8/8/8/3Q2K1 w - - 0 1", "desc": "后到底線將軍，黑王躲開後車就被吃。", "hint": "后衝 d8 將軍。", "moves": ["d1d8"], "id": 37},
-{"title": "棄車引離兩步殺", "rating": 1250, "fen": "4r1k1/5ppp/8/8/8/8/3R1PPP/3Q2K1 w - - 0 1", "desc": "先棄車引開底線守衛，再后到底線將殺。", "hint": "車先衝 d8。", "moves": ["d2d8", "e8d8", "d1d8"], "id": 38}
+{"title": "棄車引離兩步殺", "rating": 1250, "fen": "r5k1/5ppp/8/8/8/8/3R1PPP/3Q2K1 w - - 0 1", "desc": "車衝 d8 將軍，黑車被迫吃掉，再用后吃回底線將殺。", "hint": "車先衝 d8 將軍，黑方只能用車吃。", "moves": ["d2d8", "a8d8", "d1d8"], "id": 38}
 );
 
 PUZZLES.push(
@@ -2328,10 +2340,15 @@ function saveSettings() {
   try { localStorage.setItem('cm_settings', JSON.stringify(settings)); } catch (e) {}
 }
 
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
 let gameHistory = [];
 function loadHistory() {
   try {
-    gameHistory = JSON.parse(localStorage.getItem('cm_history') || '[]');
+    const parsed = JSON.parse(localStorage.getItem('cm_history') || '[]');
+    gameHistory = Array.isArray(parsed) ? parsed.filter(g => g && typeof g === 'object') : [];
   } catch (e) { gameHistory = []; }
 }
 function saveHistory() {
@@ -2554,6 +2571,16 @@ function attachBoardDrag(container, engine, onSquareClick) {
   container.addEventListener('pointercancel', finish);
 }
 
+function updateOfflineBanner() {
+  const b = document.getElementById('offline-banner');
+  if (!b) return;
+  const cdnMissing = typeof tailwind === 'undefined';
+  b.style.display = (!navigator.onLine || cdnMissing) ? 'block' : 'none';
+}
+window.addEventListener('online', updateOfflineBanner);
+window.addEventListener('offline', updateOfflineBanner);
+document.addEventListener('DOMContentLoaded', updateOfflineBanner);
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -2719,7 +2746,11 @@ let playState = {
   botThinking: false,
   evalCp: 0,
   movesSan: [],
-  resultText: null
+  resultText: null,
+  settled: false,
+  profileId: null,
+  clockPaused: false,
+  runId: 0
 };
 
 function setPlayMode(m) {
@@ -2731,6 +2762,10 @@ function setPlayMode(m) {
   document.getElementById('bot-settings').style.display = m === 'bot' ? 'flex' : 'none';
   const onBox = document.getElementById('online-settings');
   if (onBox) onBox.style.display = m === 'online' ? 'flex' : 'none';
+  if (m === 'bot' && !playState.gameOver && !playState.botThinking &&
+      playState.movesSan.length > 0 && playState.engine.turn !== playState.playerColor) {
+    scheduleBotMove();
+  }
 }
 
 function setPlayerColor(c) {
@@ -2769,10 +2804,15 @@ function startNewPlayGame() {
   playState.evalCp = 0;
   playState.movesSan = [];
   playState.resultText = null;
+  playState.settled = false;
+  playState.clockPaused = false;
+  playState.runId++;
+  try { playState.profileId = getActiveProfile().id; } catch (e) { playState.profileId = null; }
 
   document.getElementById('play-result-banner').classList.add('hidden');
   renderPlayAll();
-  startPlayClock();
+  // Clock runs from move 1 (White to move), but not while waiting for an online opponent.
+  if (playState.mode !== 'online' || onlineState.connected) startPlayClock();
 
   if (playState.mode === 'bot' && playState.playerColor === 'b') {
     scheduleBotMove();
@@ -2783,7 +2823,7 @@ function startPlayClock() {
   if (playState.timerId) clearInterval(playState.timerId);
   if (playState.tcBase === 0) return;
   playState.timerId = setInterval(() => {
-    if (playState.gameOver || playState.movesSan.length === 0) return;
+    if (playState.gameOver || playState.clockPaused) return;
     if (playState.engine.turn === 'w') {
       playState.wTime = Math.max(0, playState.wTime - 0.5);
       if (playState.wTime === 0) finishPlayGame('超時！黑方獲勝', '0-1');
@@ -2809,18 +2849,26 @@ function updatePlayClocks() {
   document.getElementById('play-bot-clock').textContent = fmtClock(topIsWhite ? playState.bTime : playState.wTime);
 }
 
-function updateEvalBar(fillId, topId, botId, cp) {
+function updateEvalBar(fillId, topId, botId, cp, flipped = false) {
   const pct = evalToWhitePercent(cp);
-  document.getElementById(fillId).style.height = pct + '%';
+  const fill = document.getElementById(fillId);
+  fill.style.height = pct + '%';
+  // White's share is anchored to White's side of the board.
+  fill.style.top = flipped ? '0' : 'auto';
+  fill.style.bottom = flipped ? 'auto' : '0';
   const txt = formatEval(cp);
   const topEl = document.getElementById(topId);
   const botEl = document.getElementById(botId);
+  topEl.style.color = flipped ? '#262421' : '#ffffff';
+  botEl.style.color = flipped ? '#ffffff' : '#262421';
+  const whiteLabel = flipped ? topEl : botEl;
+  const blackLabel = flipped ? botEl : topEl;
   if (cp >= 0) {
-    botEl.textContent = txt;
-    topEl.textContent = '';
+    whiteLabel.textContent = txt;
+    blackLabel.textContent = '';
   } else {
-    topEl.textContent = txt;
-    botEl.textContent = '';
+    blackLabel.textContent = txt;
+    whiteLabel.textContent = '';
   }
 }
 
@@ -2867,7 +2915,7 @@ function renderPlayAll() {
   document.getElementById('play-bot-captured').textContent = topIsWhite ? bStr : wStr;
 
   updatePlayClocks();
-  updateEvalBar('play-eval-fill', 'play-eval-top', 'play-eval-bot', playState.evalCp);
+  updateEvalBar('play-eval-fill', 'play-eval-top', 'play-eval-bot', playState.evalCp, playState.flipped);
 
   const arrows = playState.hintArrow ? [playState.hintArrow] : [];
   renderBoard('play-board', playState.engine, {
@@ -2942,6 +2990,7 @@ function openPromotionModal(color, cb) {
 }
 
 function executePlayMove(from, to, promo, fromRemote = false) {
+  if (playState.gameOver) return;
   const prevTurn = playState.engine.turn;
   const fenBeforeMove = playState.engine.toFen();
   const mv = playState.engine.makeMove(from, to, promo);
@@ -2981,56 +3030,84 @@ function executePlayMove(from, to, promo, fromRemote = false) {
 }
 
 function scheduleBotMove() {
+  if (playState.botThinking || playState.gameOver) return;
   playState.botThinking = true;
   renderPlayAll();
   const lvl = document.getElementById('bot-level-select').value;
   const bot = BOT_PROFILES[lvl];
+  const runId = playState.runId;
   setTimeout(() => {
-    if (playState.gameOver) return;
+    if (runId !== playState.runId) return;
+    playState.botThinking = false;
+    if (playState.gameOver || playState.mode !== 'bot' || playState.engine.turn === playState.playerColor) { renderPlayAll(); return; }
     const useDepth = activeCoach ? activeCoach.depth : bot.depth;
     const useRand = activeCoach ? activeCoach.rand : bot.rand;
     const res = searchBestMove(playState.engine, useDepth, useRand);
-    playState.botThinking = false;
     if (res && res.move) {
       executePlayMove(res.move.from, res.move.to, res.move.promo || null);
     }
   }, 260);
 }
 
+function playSideNames() {
+  const lvl = document.getElementById('bot-level-select').value;
+  const bot = BOT_PROFILES[lvl];
+  if (playState.mode === 'bot') {
+    const opp = activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`;
+    return playState.playerColor === 'w' ? { white: '你', black: opp } : { white: opp, black: '你' };
+  }
+  if (playState.mode === 'online') {
+    return playState.playerColor === 'w' ? { white: '你', black: '線上朋友' } : { white: '線上朋友', black: '你' };
+  }
+  return { white: '玩家 1', black: '玩家 2' };
+}
+
 function finishPlayGame(title, resStr) {
+  const alreadySettled = playState.settled;
+  playState.settled = true;
   playState.gameOver = true;
   playState.resultText = title;
   if (playState.timerId) { clearInterval(playState.timerId); playState.timerId = null; }
   playSound('end');
 
-  const lvl = document.getElementById('bot-level-select').value;
-  const bot = BOT_PROFILES[lvl];
-  const record = {
-    id: 'g_' + Date.now(),
-    date: new Date().toLocaleString('zh-TW', { hour12: false }),
-    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 1',
-    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 2',
-    result: resStr,
-    title: `${title} (${playState.movesSan.length} 手)`,
-    pgn: buildPgnFromMoves(playState.movesSan)
-  };
-  gameHistory.unshift(record);
-  saveHistory();
+  if (!alreadySettled) {
+    const lvl = document.getElementById('bot-level-select').value;
+    const bot = BOT_PROFILES[lvl];
+    const names = playSideNames();
+    const record = {
+      id: 'g_' + Date.now(),
+      date: new Date().toLocaleString('zh-TW', { hour12: false }),
+      white: names.white,
+      black: names.black,
+      result: resStr,
+      title: `${title} (${playState.movesSan.length} 手)${playState.mode === 'online' ? '（線上局，不計 Elo）' : ''}`,
+      pgn: buildPgnFromMoves(playState.movesSan)
+    };
+    gameHistory.unshift(record);
+    saveHistory();
 
-  // Update active player Elo & stats
-  if (playState.mode === 'bot' || playState.mode === 'online') {
-    const oppRating = playState.mode === 'bot'
-      ? (activeCoach ? activeCoach.fide : bot.elo)
-      : 1200;
-    const oppName = playState.mode === 'bot'
-      ? (activeCoach ? activeCoach.name : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`))
-      : '線上朋友';
     let score = 0.5;
     if (resStr === '1-0') score = playState.playerColor === 'w' ? 1 : 0;
     else if (resStr === '0-1') score = playState.playerColor === 'b' ? 1 : 0;
-    const delta = recordPlayerMatch(score, oppRating, oppName);
-    const deltaStr = delta >= 0 ? `+${delta}` : `${delta}`;
-    document.getElementById('play-result-sub').textContent = `你的 Elo 變動：${deltaStr}（目前 ${getActiveProfile().elo}）。點擊右側按鈕立即免費回顧！`;
+
+    if (playState.mode === 'bot') {
+      const oppRating = activeCoach ? activeCoach.fide : bot.elo;
+      const oppName = activeCoach ? activeCoach.name : `電腦 ${bot.name}`;
+      const delta = recordPlayerMatch(score, oppRating, oppName, playState.profileId);
+      const deltaStr = delta >= 0 ? `+${delta}` : `${delta}`;
+      const bound = profilesData.list.find(x => x.id === playState.profileId) || getActiveProfile();
+      document.getElementById('play-result-sub').textContent = `你的 Elo 變動：${deltaStr}（目前 ${bound.elo}）。點擊右側按鈕立即免費回顧！`;
+    } else if (playState.mode === 'online') {
+      // Opponent strength is unknown online: record W/D/L only, no Elo change.
+      const bound = profilesData.list.find(x => x.id === playState.profileId) || getActiveProfile();
+      if (score === 1) bound.wins = (bound.wins || 0) + 1;
+      else if (score === 0.5) bound.draws = (bound.draws || 0) + 1;
+      else bound.losses = (bound.losses || 0) + 1;
+      saveProfiles();
+      document.getElementById('play-result-sub').textContent = '線上對局不調整 Elo（對手實力未知），勝負已記入戰績。點擊右側按鈕立即免費回顧！';
+    }
+  } else {
+    document.getElementById('play-result-sub').textContent = '本局已結算過，Elo 與戰績不重複計算。';
   }
 
   document.getElementById('play-result-title').textContent = title;
@@ -3052,6 +3129,7 @@ function flipPlayBoard() {
 }
 
 function undoPlayMove() {
+  if (playState.mode === 'online') { showToast('線上對局不能悔棋（無法同步對手）'); return; }
   if (playState.botThinking || playState.movesSan.length === 0) return;
   if (playState.mode === 'bot' && playState.movesSan.length >= 2) {
     playState.engine.undo(); playState.movesSan.pop();
@@ -3066,7 +3144,9 @@ function undoPlayMove() {
     to: playState.engine.history[playState.engine.history.length-1].move.to
   } : null;
   playState.evalCp = evaluateBoard(playState.engine);
+  playState.clockPaused = false;
   renderPlayAll();
+  startPlayClock();
 }
 
 function hintPlayMove() {
@@ -3096,12 +3176,11 @@ function reviewCurrentPlayedGame() {
     showToast('至少先下一手棋才能進行回顧');
     return;
   }
-  const lvl = document.getElementById('bot-level-select').value;
-  const bot = BOT_PROFILES[lvl];
+  const names = playSideNames();
   loadReviewFromPgn({
     title: '剛才的對局',
-    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 1',
-    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : (activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 ${bot.name}`)) : '玩家 2',
+    white: names.white,
+    black: names.black,
     pgn: buildPgnFromMoves(playState.movesSan)
   }, true);
   switchView('review');
@@ -3126,16 +3205,27 @@ let revState = {
 };
 
 function parsePgnMoves(pgnText) {
-  let s = pgnText
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\{[^}]*\}/g, ' ')
-    .replace(/\([^)]*\)/g, ' ')
+  // Scanner: strips tags, {comments} and (nested variations) at any depth.
+  let out = '';
+  let depth = 0, inComment = false, inTag = false;
+  for (let i = 0; i < pgnText.length; i++) {
+    const ch = pgnText[i];
+    if (inComment) { if (ch === '}') inComment = false; continue; }
+    if (inTag) { if (ch === ']') inTag = false; continue; }
+    if (ch === '{') { inComment = true; out += ' '; continue; }
+    if (ch === '[' && depth === 0) { inTag = true; out += ' '; continue; }
+    if (ch === '(') { depth++; out += ' '; continue; }
+    if (ch === ')') { if (depth > 0) depth--; out += ' '; continue; }
+    if (depth === 0) out += ch;
+  }
+  const cleaned = out
+    .replace(/;.*$/gm, ' ')
     .replace(/\$\d+/g, ' ')
     .replace(/\d+\.(\.\.)?/g, ' ')
     .replace(/\b(1-0|0-1|1\/2-1\/2|\*)\b/g, ' ')
     .trim();
-  if (!s) return [];
-  return s.split(/\s+/).filter(Boolean);
+  if (!cleaned) return [];
+  return cleaned.split(/\s+/).filter(Boolean);
 }
 
 function extractPgnTag(pgn, tag) {
@@ -3147,13 +3237,13 @@ function populateReviewSelect() {
   const sel = document.getElementById('rev-game-select');
   let opts = `<optgroup label="經典範例對局">`;
   Object.values(SAMPLE_GAMES).forEach(g => {
-    opts += `<option value="sample:${g.id}">${g.title}</option>`;
+    opts += `<option value="sample:${escapeHtml(g.id)}">${escapeHtml(g.title)}</option>`;
   });
   opts += `</optgroup>`;
   if (gameHistory.length > 0) {
     opts += `<optgroup label="你的對局紀錄">`;
     gameHistory.slice(0, 15).forEach(g => {
-      opts += `<option value="hist:${g.id}">${g.white} vs ${g.black} (${g.result})</option>`;
+      opts += `<option value="hist:${escapeHtml(g.id)}">${escapeHtml(g.white)} vs ${escapeHtml(g.black)} (${escapeHtml(g.result)})</option>`;
     });
     opts += `</optgroup>`;
   }
@@ -3180,21 +3270,30 @@ function loadSampleIntoReview(id) {
 function loadReviewFromPgn(gameObj, autoAnalyze = false) {
   stopRevAuto();
   const tokens = parsePgnMoves(gameObj.pgn);
-  const eng = new ChessEngine();
+  const startFen = gameObj.fen || extractPgnTag(gameObj.pgn, 'FEN');
+  let eng = new ChessEngine();
+  if (startFen && /^[1-8pnbrqkPNBRQK\/]+ [wb]/.test(startFen.trim())) {
+    try {
+      const cand = new ChessEngine(startFen.trim());
+      if (cand.findKing('w') && cand.findKing('b')) eng = cand;
+      else showToast('PGN 的 FEN 標頭無效，已改用起始局面');
+    } catch (e) { showToast('PGN 的 FEN 標頭無法解析，已改用起始局面'); }
+  }
   const plies = [];
-  const fens = [START_FEN];
+  const fens = [eng.toFen()];
 
   for (let i = 0; i < tokens.length; i++) {
     const fenBefore = eng.toFen();
     const color = eng.turn;
     const mv = eng.makeSanMove(tokens[i]);
-    if (!mv) break;
+    if (!mv) { showToast(`棋譜第 ${i + 1} 手「${tokens[i]}」無法解析，僅載入前 ${plies.length} 手`); break; }
     fens.push(eng.toFen());
     plies.push({
       idx: i + 1,
       san: mv.san,
       from: mv.from,
       to: mv.to,
+      promo: mv.promo || null,
       fenBefore,
       fenAfter: eng.toFen(),
       color,
@@ -3380,7 +3479,7 @@ function runFullGameReview() {
 
     const finishPly = (bestRes, evalAfterW) => {
       const evalBeforeW = bestRes.score;
-      const isBest = bestRes.move && bestRes.move.from === ply.from && bestRes.move.to === ply.to;
+      const isBest = bestRes.move && bestRes.move.from === ply.from && bestRes.move.to === ply.to && (bestRes.move.promo || null) === (ply.promo || null);
       let cpl = 0;
       let wLoss = 0;
       if (!isBest && !isBook) {
@@ -3394,7 +3493,7 @@ function runFullGameReview() {
           wLoss = Math.max(wLoss, 45);
         }
       }
-      const moveObj = engBefore.legalMoves().find(m => m.from === ply.from && m.to === ply.to);
+      const moveObj = engBefore.legalMoves().find(m => m.from === ply.from && m.to === ply.to && (m.promo || null) === (ply.promo || null));
       const isSac = isBest && mvLooksLikeSac(engBefore, moveObj, engAfter);
       const secondBestGap = isBest ? Math.max(0, Math.min(200, Math.abs(evalAfterW - evalBeforeW) + (cpl === 0 ? 50 : 0))) : 0;
 
@@ -3406,7 +3505,7 @@ function runFullGameReview() {
       ply.winLoss = wLoss;
       ply.topMoves = bestRes.topMoves && bestRes.topMoves.length
         ? bestRes.topMoves
-        : jsTopMoves(engBefore, jsDepth).map(t => ({ san: t.san, scoreW: t.scoreW, from: t.move.from, to: t.move.to }));
+        : jsTopMoves(engBefore, jsDepth).map(t => ({ san: t.san, scoreW: t.scoreW, from: t.move.from, to: t.move.to, promo: t.move.promo || null }));
       ply.cls = classifyMove(wLoss, cpl, isBest, isBook, isSac ? 150 : secondBestGap, isSac);
       ply.comment = buildCoachComment(ply);
 
@@ -3421,10 +3520,10 @@ function runFullGameReview() {
       sfEvalFen(ply.fenBefore, sfTarget, 3).then(rBefore => {
         const bestUci = rBefore.bestUci;
         const legalB = engBefore.legalMoves();
-        const bm = bestUci ? legalB.find(m => m.from === bestUci.slice(0,2) && m.to === bestUci.slice(2,4)) : null;
+        const bm = bestUci ? legalB.find(m => m.from === bestUci.slice(0,2) && m.to === bestUci.slice(2,4) && (!m.promo || m.promo.toLowerCase() === (bestUci[4] || 'q'))) : null;
         const topMoves = (rBefore.lines || []).map(l => {
-          const lm = legalB.find(m => m.from === l.uci.slice(0,2) && m.to === l.uci.slice(2,4));
-          return lm ? { san: engBefore.computeSan(lm, legalB), scoreW: l.scoreW, from: lm.from, to: lm.to } : null;
+          const lm = legalB.find(m => m.from === l.uci.slice(0,2) && m.to === l.uci.slice(2,4) && (!m.promo || m.promo.toLowerCase() === (l.uci[4] || 'q')));
+          return lm ? { san: engBefore.computeSan(lm, legalB), scoreW: l.scoreW, from: lm.from, to: lm.to, promo: lm.promo || null } : null;
         }).filter(Boolean);
         const bestRes = {
           move: bm || null,
@@ -3574,7 +3673,7 @@ function renderReviewBoard() {
   });
 
   const cp = ply ? ply.evalAfter : 0;
-  updateEvalBar('rev-eval-fill', 'rev-eval-top', 'rev-eval-bot', cp);
+  updateEvalBar('rev-eval-fill', 'rev-eval-top', 'rev-eval-bot', cp, revState.flipped);
   document.getElementById('rev-graph-score').textContent = formatEval(cp);
 }
 
@@ -3680,7 +3779,7 @@ function renderTopMoves(ply) {
   wrap.classList.remove('hidden');
   const medals = ['🥇', '🥈', '🥉'];
   list.innerHTML = ply.topMoves.slice(0, 3).map((t, i) => {
-    const isPlayed = t.from === ply.from && t.to === ply.to;
+    const isPlayed = t.from === ply.from && t.to === ply.to && (t.promo || null) === (ply.promo || null);
     return `<div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border ${isPlayed ? 'border-cc-green bg-cc-green/15' : 'border-cc-border bg-cc-card'}">
       <span>${medals[i] || ''}</span>
       <span class="font-mono font-black text-sm">${t.san}</span>
@@ -3781,6 +3880,8 @@ let puzState = {
   selectedSq: null,
   legalTargets: [],
   solved: false,
+  runId: 0,
+  wrongScored: false,
   userRating: 400,
   streak: 0,
   solvedCount: 0,
@@ -3797,6 +3898,8 @@ function renderPuzzleList() {
 }
 
 function loadPuzzle(i) {
+  puzState.runId++;
+  puzState.wrongScored = false;
   puzState.idx = i;
   puzState.step = 0;
   puzState.solved = false;
@@ -3833,15 +3936,17 @@ function handlePuzzleClick(sq) {
   if (puzState.selectedSq && puzState.legalTargets.includes(sq)) {
     const attempt = puzState.selectedSq + sq;
     const expected = p.moves[puzState.step];
-    if (attempt === expected) {
-      eng.makeMove(puzState.selectedSq, sq, 'Q');
+    if (attempt === expected || expected === attempt + 'q') {
+      eng.makeMove(puzState.selectedSq, sq, expected.length > 4 ? expected[4].toUpperCase() : 'Q');
       puzState.selectedSq = null; puzState.legalTargets = []; puzState.hintArrow = null;
       puzState.step++;
       playSound('success');
       if (puzState.step < p.moves.length) {
         const opp = p.moves[puzState.step];
+        const runId = puzState.runId;
         setTimeout(() => {
-          eng.makeMove(opp.slice(0,2), opp.slice(2,4), 'Q');
+          if (runId !== puzState.runId) return;
+          eng.makeMove(opp.slice(0,2), opp.slice(2,4), opp.length > 4 ? opp[4].toUpperCase() : 'Q');
           puzState.step++;
           renderPuzzleBoard();
         }, 550);
@@ -3851,16 +3956,28 @@ function handlePuzzleClick(sq) {
       if (puzState.step >= p.moves.length) {
         puzState.solved = true;
         puzState.streak++;
-        puzState.solvedCount++;
         const ap = getActiveProfile();
-        ap.puzzleElo = (ap.puzzleElo || 400) + 14;
-        ap.puzzlesSolved = (ap.puzzlesSolved || 0) + 1;
+        if (!Array.isArray(ap.solvedPuzzleIds)) ap.solvedPuzzleIds = [];
+        const puzKey = p.id != null ? p.id : puzState.idx + 1;
+        const alreadySolved = ap.solvedPuzzleIds.includes(puzKey);
+        let delta = 0;
+        if (!alreadySolved) {
+          ap.solvedPuzzleIds.push(puzKey);
+          const cur = ap.puzzleElo || 400;
+          const expectedScore = 1 / (1 + Math.pow(10, ((p.rating || 1000) - cur) / 400));
+          delta = Math.max(1, Math.round(20 * (1 - expectedScore)));
+          ap.puzzleElo = cur + delta;
+          ap.puzzlesSolved = (ap.puzzlesSolved || 0) + 1;
+          puzState.solvedCount++;
+        }
         saveProfiles();
-        puzState.userRating = ap.puzzleElo;
+        puzState.userRating = ap.puzzleElo || 400;
         document.getElementById('puz-user-rating').textContent = puzState.userRating;
         document.getElementById('puz-streak').textContent = `🔥 ${puzState.streak}`;
         document.getElementById('puz-feedback-title').textContent = '✅ 解答正確！';
-        document.getElementById('puz-feedback-text').textContent = `你成功解決了「${p.title}」，積分 +14！`;
+        document.getElementById('puz-feedback-text').textContent = alreadySolved
+          ? `你再次解決了「${p.title}」（已解過的題目不重複加分）。`
+          : `你成功解決了「${p.title}」，謎題積分 +${delta}！`;
         document.getElementById('puz-feedback-box').className = 'bg-cc-green/15 border border-cc-green rounded-lg p-3.5 mb-4';
       }
       renderPuzzleBoard();
@@ -3868,7 +3985,15 @@ function handlePuzzleClick(sq) {
       playSound('error');
       puzState.streak = 0;
       const ap2 = getActiveProfile();
-      ap2.puzzleElo = Math.max(100, (ap2.puzzleElo || 400) - 8);
+      const puzKey2 = p.id != null ? p.id : puzState.idx + 1;
+      const alreadySolved2 = Array.isArray(ap2.solvedPuzzleIds) && ap2.solvedPuzzleIds.includes(puzKey2);
+      if (!puzState.wrongScored && !alreadySolved2) {
+        puzState.wrongScored = true;
+        const cur2 = ap2.puzzleElo || 400;
+        const expectedScore2 = 1 / (1 + Math.pow(10, ((p.rating || 1000) - cur2) / 400));
+        const loss = Math.max(1, Math.round(20 * expectedScore2));
+        ap2.puzzleElo = Math.max(100, cur2 - loss);
+      }
       saveProfiles();
       puzState.userRating = ap2.puzzleElo;
       document.getElementById('puz-user-rating').textContent = puzState.userRating;
@@ -3989,11 +4114,11 @@ function renderHistoryTable() {
     <tbody>
       ${gameHistory.map(g => `
         <tr class="border-b border-cc-border/50 hover:bg-cc-hover/40">
-          <td class="py-2.5 px-2 text-cc-muted whitespace-nowrap">${g.date}</td>
-          <td class="py-2.5 px-2 font-bold">${g.white} vs ${g.black}</td>
-          <td class="py-2.5 px-2 font-mono font-bold text-cc-green">${g.result}</td>
+          <td class="py-2.5 px-2 text-cc-muted whitespace-nowrap">${escapeHtml(g.date)}</td>
+          <td class="py-2.5 px-2 font-bold">${escapeHtml(g.white)} vs ${escapeHtml(g.black)}</td>
+          <td class="py-2.5 px-2 font-mono font-bold text-cc-green">${escapeHtml(g.result)}</td>
           <td class="py-2.5 px-2 text-right">
-            <button onclick="openHistoryGame('${g.id}')" class="btn-cc px-3 py-1 text-[11px]">💎 免費回顧</button>
+            <button onclick="openHistoryGame('${escapeHtml(g.id)}')" class="btn-cc px-3 py-1 text-[11px]">💎 免費回顧</button>
           </td>
         </tr>
       `).join('')}
@@ -4089,8 +4214,29 @@ let onlineState = {
   ntfy: null,
   relayKind: '',
   clientId: '',
-  transport: ''
+  transport: '',
+  roomToken: '',
+  peerHasToken: false,
+  initDone: false
 };
+
+function genRoomToken() {
+  try {
+    const buf = new Uint8Array(8);
+    crypto.getRandomValues(buf);
+    return Array.from(buf, b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) {
+    return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+  }
+}
+// Token rules: invite-link joiners carry the host token and must present it;
+// manual room-code joiners have no token, so the host stays lenient until the
+// peer proves token possession, after which tokenless/mismatched messages drop.
+function onlineTokenOk(data) {
+  if (!onlineState.roomToken) return true;
+  if (data && data.token) return data.token === onlineState.roomToken;
+  return onlineState.isHost && !onlineState.peerHasToken;
+}
 
 function setOnlineBadge(text, colorCls) {
   const el = document.getElementById('online-status-badge');
@@ -4118,8 +4264,14 @@ function setWaitStatus(text, dotCls, textCls) {
 
 function genRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = 'CM';
-  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  let out = '';
+  try {
+    const buf = new Uint8Array(8);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < 8; i++) out += chars[buf[i] % chars.length];
+  } catch (e) {
+    for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  }
   return out;
 }
 
@@ -4127,7 +4279,7 @@ function inviteUrlFor(code) {
   const base = location.origin && location.origin !== 'null'
     ? location.origin + location.pathname
     : location.href.split(/[?#]/)[0];
-  return base + '?room=' + encodeURIComponent(code) + '&t=' + Date.now();
+  return base + '?room=' + encodeURIComponent(code) + (onlineState.roomToken ? '&k=' + encodeURIComponent(onlineState.roomToken) : '') + '&t=' + Date.now();
 }
 
 function renderInvitePanel(code) {
@@ -4187,6 +4339,9 @@ function hostOnlineRoom(retry) {
   }
   const code = genRoomCode();
   onlineState.roomCode = code;
+  onlineState.roomToken = genRoomToken();
+  onlineState.peerHasToken = false;
+  onlineState.initDone = false;
   onlineState.isHost = true;
   onlineState.leaving = false;
   setOnlineBadge('等待朋友加入...', 'bg-amber-900/60 text-amber-200');
@@ -4231,7 +4386,7 @@ function hostOnlineRoom(retry) {
   }
 }
 
-function joinOnlineRoom(codeArg) {
+function joinOnlineRoom(codeArg, tokenArg) {
   const raw = (codeArg || document.getElementById('online-join-input').value || '').trim().toUpperCase();
   if (!raw) { showToast('請輸入朋友提供的房間代碼'); return; }
   if (typeof Peer === 'undefined') {
@@ -4242,6 +4397,9 @@ function joinOnlineRoom(codeArg) {
   leaveOnlineRoom(false);
   hideDisconnectBanner();
   onlineState.roomCode = raw;
+  onlineState.roomToken = typeof tokenArg === 'string' ? tokenArg : '';
+  onlineState.peerHasToken = false;
+  onlineState.initDone = false;
   onlineState.isHost = false;
   onlineState.leaving = false;
   document.getElementById('online-join-input').value = raw;
@@ -4306,27 +4464,42 @@ function onOnlineConnected(myColor, transport) {
   startNewPlayGame();
   if (onlineState.isHost) {
     sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: myColor });
+  } else {
+    sendOnline({ type: 'hello' });
   }
 }
 
 function handleOnlineData(data) {
   if (!data || typeof data !== 'object') return;
-  if (data.type === 'init') {
+  if (data.type !== 'bye' && !onlineTokenOk(data)) return;
+  if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
+  const senderColor = playState.playerColor === 'w' ? 'b' : 'w';
+  if (data.type === 'hello') {
+    return;
+  } else if (data.type === 'init') {
+    if (onlineState.isHost || onlineState.initDone || playState.movesSan.length > 0) return;
+    onlineState.initDone = true;
     if (!onlineState.connected) onOnlineConnected(data.hostColor === 'b' ? 'w' : 'b', onlineState.transport || 'relay');
-    playState.tcBase = data.tcBase;
-    playState.tcInc = data.tcInc;
-    playState.wTime = data.tcBase;
-    playState.bTime = data.tcBase;
+    if (typeof data.tcBase === 'number' && data.tcBase >= 0 && data.tcBase <= 86400) playState.tcBase = data.tcBase;
+    if (typeof data.tcInc === 'number' && data.tcInc >= 0 && data.tcInc <= 3600) playState.tcInc = data.tcInc;
+    playState.wTime = playState.tcBase;
+    playState.bTime = playState.tcBase;
     playState.playerColor = data.hostColor === 'b' ? 'w' : 'b';
     playState.flipped = (playState.playerColor === 'b');
+    playState.clockPaused = false;
     renderPlayAll();
+    startPlayClock();
   } else if (data.type === 'move') {
-    if (typeof data.wTime === 'number') playState.wTime = data.wTime;
-    if (typeof data.bTime === 'number') playState.bTime = data.bTime;
+    if (playState.gameOver || playState.engine.turn !== senderColor) return;
+    if (!/^[a-h][1-8]$/.test(data.from || '') || !/^[a-h][1-8]$/.test(data.to || '')) return;
+    if (typeof data.wTime === 'number' && data.wTime >= 0 && data.wTime <= 86400) playState.wTime = data.wTime;
+    if (typeof data.bTime === 'number' && data.bTime >= 0 && data.bTime <= 86400) playState.bTime = data.bTime;
     executePlayMove(data.from, data.to, data.promo || null, true);
   } else if (data.type === 'resign') {
+    if (playState.gameOver || data.loser !== senderColor) return;
     finishPlayGame(data.loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', data.loser === 'w' ? '0-1' : '1-0');
   } else if (data.type === 'rematch-request') {
+    if (!playState.gameOver) return;
     onlineState.rematchIncoming = true;
     const btn = document.getElementById('rematch-btn');
     if (btn) { btn.textContent = '✅ 接受再來一局（交換顏色）'; btn.disabled = false; }
@@ -4334,6 +4507,7 @@ function handleOnlineData(data) {
     if (sub) sub.textContent = '對手邀請你再來一局（交換顏色），點「接受再來一局」開始。';
     showToast('對手邀請你再來一局！');
   } else if (data.type === 'rematch-accept') {
+    if (!playState.gameOver) return;
     startOnlineRematch(data.acceptorColor === 'w' ? 'b' : 'w');
   } else if (data.type === 'bye') {
     handleOnlineDisconnect();
@@ -4341,7 +4515,7 @@ function handleOnlineData(data) {
 }
 
 function sendOnline(msg) {
-  const payload = Object.assign({}, msg, { senderId: onlineState.clientId });
+  const payload = Object.assign({}, msg, { senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
   if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
     publishNtfy(payload);
     return;
@@ -4359,7 +4533,7 @@ function sendOnline(msg) {
 
 function publishRelay(msg) {
   if (onlineState.mqtt && onlineState.mqtt.connected) {
-    const payload = Object.assign({}, msg, { senderId: onlineState.clientId });
+    const payload = Object.assign({}, msg, { senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
     try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
   }
 }
@@ -4411,6 +4585,8 @@ function activateRelayFallback(brokerIdx) {
     if (!data || data.senderId === onlineState.clientId || (data.type !== 'move' && data.from === onlineState.clientId)) return;
     if (data.type === 'relay-join') {
       if (onlineState.isHost) {
+        if (!onlineTokenOk(data)) return;
+        if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
         if (!onlineState.connected) { onlineState.relayKind = 'mqtt'; onOnlineConnected('w', 'relay'); }
         else if (onlineState.transport === 'relay') {
           sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
@@ -4419,7 +4595,7 @@ function activateRelayFallback(brokerIdx) {
       return;
     }
     if (data.type === 'relay-host') {
-      if (!onlineState.isHost && !onlineState.connected) publishRelay({ type: 'relay-join' });
+      if (!onlineState.isHost && !onlineState.connected && onlineTokenOk(data)) publishRelay({ type: 'relay-join' });
       return;
     }
     handleOnlineData(data);
@@ -4468,7 +4644,7 @@ function activateNtfyRelay() {
   setDiag('中繼B', '連線中');
   es.onopen = () => {
     setDiag('中繼B', '就緒');
-    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', senderId: onlineState.clientId });
+    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
   };
   es.onerror = () => setDiag('中繼B', '錯誤/重連中');
   es.onmessage = ev => {
@@ -4480,6 +4656,8 @@ function activateNtfyRelay() {
     setDiag('中繼B收到', data.type);
     if (data.type === 'relay-join') {
       if (onlineState.isHost) {
+        if (!onlineTokenOk(data)) return;
+        if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
         if (!onlineState.connected) { onlineState.relayKind = 'ntfy'; onOnlineConnected('w', 'relay'); }
         else if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
           sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
@@ -4488,8 +4666,8 @@ function activateNtfyRelay() {
       return;
     }
     if (data.type === 'relay-host') {
-      if (!onlineState.isHost && !onlineState.connected) {
-        publishNtfy({ type: 'relay-join', senderId: onlineState.clientId });
+      if (!onlineState.isHost && !onlineState.connected && onlineTokenOk(data)) {
+        publishNtfy({ type: 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
       }
       return;
     }
@@ -4508,6 +4686,8 @@ function setupOnlineConn(conn, myColor) {
 function handleOnlineDisconnect() {
   if (onlineState.leaving || !onlineState.connected) return;
   onlineState.connected = false;
+  playState.clockPaused = true;
+  if (playState.timerId) { clearInterval(playState.timerId); playState.timerId = null; }
   onlineState.rematchPending = false;
   onlineState.rematchIncoming = false;
   setOnlineBadge('🔴 對手已離線', 'bg-red-900/60 text-red-200');
@@ -4525,6 +4705,7 @@ function resetRematchBtn() {
 }
 
 function startOnlineRematch(myNewColor) {
+  onlineState.initDone = true;
   playState.mode = 'online';
   playState.playerColor = myNewColor;
   setWaitStatus(`🟢 再來一局！這局你執${myNewColor === 'w' ? '白' : '黑'}方`, 'bg-cc-green', 'text-cc-green');
@@ -4574,8 +4755,16 @@ function leaveOnlineRoom(notify = true) {
   if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (e) {} onlineState.peer = null; }
   onlineState.connected = false;
   onlineState.roomCode = '';
+  onlineState.roomToken = '';
+  onlineState.peerHasToken = false;
+  onlineState.initDone = false;
   onlineState.rematchPending = false;
   onlineState.rematchIncoming = false;
+  hideDisconnectBanner();
+  if (playState.mode === 'online') {
+    playState.clockPaused = true;
+    if (playState.timerId) { clearInterval(playState.timerId); playState.timerId = null; }
+  }
   const disp = document.getElementById('online-room-display');
   if (disp) { disp.classList.add('hidden'); disp.style.display = 'none'; }
   setOnlineBadge('尚未連線', 'bg-cc-hover text-cc-muted');
@@ -4640,6 +4829,10 @@ function applyTurnCode() {
     if (typeof obj.wTime === 'number') playState.wTime = obj.wTime;
     if (typeof obj.bTime === 'number') playState.bTime = obj.bTime;
     playState.gameOver = false;
+    playState.settled = false;
+    playState.clockPaused = false;
+    playState.runId++;
+    try { playState.profileId = getActiveProfile().id; } catch (e) {}
     playState.playerColor = eng.turn;
     playState.evalCp = evaluateBoard(eng);
     document.getElementById('turn-code-input').value = '';
@@ -4647,6 +4840,7 @@ function applyTurnCode() {
     playSound('move');
     showToast(`已同步對局（目前第 ${sans.length} 手，輪到${eng.turn==='w'?'白':'黑'}方）`);
     renderPlayAll();
+    startPlayClock();
   } catch (e) {
     showToast('無法解析棋碼，請確認複製是否完整');
   }
@@ -4980,7 +5174,7 @@ function evaluateCoachFeedback(fenBefore, fenAfter, playedMove, color) {
     ? (st.reason === 'checkmate' ? (st.winner === 'w' ? 29999 : -29999) : 0)
     : searchBestMove(engAfter, 1, 0).score;
 
-  const isBest = bestRes.move && bestRes.move.from === playedMove.from && bestRes.move.to === playedMove.to;
+  const isBest = bestRes.move && bestRes.move.from === playedMove.from && bestRes.move.to === playedMove.to && (bestRes.move.promo || null) === (playedMove.promo || null);
   const sign = color === 'w' ? 1 : -1;
   const cpl = isBest ? 0 : Math.max(0, (Math.max(-1500, Math.min(1500, bestRes.score)) - Math.max(-1500, Math.min(1500, evalAfterW))) * sign);
   const wLoss = isBest ? 0 : winPctLoss(bestRes.score, evalAfterW, color);
@@ -5149,7 +5343,8 @@ let specState = {
   evalCp: 0,
   gameOver: false,
   thinking: false,
-  inited: false
+  inited: false,
+  runId: 0
 };
 
 function initSpectateSelectors() {
@@ -5197,6 +5392,7 @@ function flipSpectateBoard() {
 }
 
 function startSpectateGame() {
+  specState.runId++;
   if (specState.timerId) { clearTimeout(specState.timerId); specState.timerId = null; }
   specState.engine = new ChessEngine();
   specState.lastMove = null;
@@ -5226,7 +5422,8 @@ function toggleSpectatePause() {
 function scheduleSpectateMove() {
   if (specState.timerId) clearTimeout(specState.timerId);
   if (specState.paused || specState.gameOver || specState.speedMs === 0) return;
-  specState.timerId = setTimeout(() => stepSpectateOnce(), specState.speedMs);
+  const runId = specState.runId;
+  specState.timerId = setTimeout(() => { if (runId === specState.runId) stepSpectateOnce(); }, specState.speedMs);
 }
 
 function stepSpectateOnce() {
@@ -5247,7 +5444,9 @@ function stepSpectateOnce() {
     : (GM_COACHES.find(x => x.id === specState.blackId) || GM_COACHES[2]);
   document.getElementById('spec-status-text').textContent = `${curGm.name} 思考中...`;
 
+  const runId = specState.runId;
   const applyRes = (moveObj, scoreW) => {
+    if (runId !== specState.runId) return;
     specState.thinking = false;
     if (!moveObj || specState.gameOver) return;
     const mv = eng.makeMove(moveObj.from, moveObj.to, moveObj.promo || null);
@@ -5295,7 +5494,7 @@ function stepSpectateOnce() {
   if (sfState.ready) {
     sfEvalFen(eng.toFen(), curGm.depth >= 3 ? 10 : 7).then(res => {
       const legal = eng.legalMoves();
-      const bm = res.bestUci ? legal.find(m => m.from === res.bestUci.slice(0,2) && m.to === res.bestUci.slice(2,4)) : null;
+      const bm = res.bestUci ? legal.find(m => m.from === res.bestUci.slice(0,2) && m.to === res.bestUci.slice(2,4) && (!m.promo || m.promo.toLowerCase() === (res.bestUci[4] || 'q'))) : null;
       applyRes(bm || searchBestMove(eng, 2, curGm.rand).move, res.scoreW);
     }).catch(() => {
       const r = searchBestMove(eng, curGm.depth >= 3 ? 3 : 2, Math.max(15, curGm.rand));
@@ -5317,7 +5516,7 @@ function renderSpectateBoard() {
   document.getElementById('spec-top-cap').textContent = specState.flipped ? wStr : bStr;
   document.getElementById('spec-bot-cap').textContent = specState.flipped ? bStr : wStr;
 
-  updateEvalBar('spec-eval-fill', 'spec-eval-top', 'spec-eval-bot', specState.evalCp);
+  updateEvalBar('spec-eval-fill', 'spec-eval-top', 'spec-eval-bot', specState.evalCp, specState.flipped);
   const arrows = specState.lastMove ? [{ from: specState.lastMove.from, to: specState.lastMove.to, color: '#f7c631' }] : [];
   renderBoard('spec-board', specState.engine, {
     flipped: specState.flipped,
@@ -5378,10 +5577,41 @@ let profilesData = {
   ]
 };
 
+function normalizeProfile(obj) {
+  const num = (v, dflt, min, max) => {
+    const n = typeof v === 'number' && isFinite(v) ? v : dflt;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  };
+  const elo = num(obj && obj.elo, 400, 100, 4000);
+  return {
+    id: obj && typeof obj.id === 'string' && obj.id ? obj.id.slice(0, 64) : 'p_' + Date.now(),
+    name: obj && typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim().slice(0, 30) : '玩家',
+    avatar: obj && typeof obj.avatar === 'string' && obj.avatar ? obj.avatar.slice(0, 8) : '🧑',
+    elo,
+    peakElo: Math.max(elo, num(obj && obj.peakElo, elo, 100, 4000)),
+    puzzleElo: num(obj && obj.puzzleElo, 400, 100, 4000),
+    levelChosen: !!(obj && obj.levelChosen),
+    puzzlesSolved: num(obj && obj.puzzlesSolved, 0, 0, 100000),
+    solvedPuzzleIds: obj && Array.isArray(obj.solvedPuzzleIds) ? obj.solvedPuzzleIds.filter(x => typeof x === 'number' && isFinite(x)).slice(0, 5000) : [],
+    wins: num(obj && obj.wins, 0, 0, 1000000),
+    draws: num(obj && obj.draws, 0, 0, 1000000),
+    losses: num(obj && obj.losses, 0, 0, 1000000),
+    bestWin: obj && typeof obj.bestWin === 'string' ? obj.bestWin.slice(0, 60) : '',
+    bestWinElo: num(obj && obj.bestWinElo, 0, 0, 4000),
+    eloHistory: obj && Array.isArray(obj.eloHistory) && obj.eloHistory.length
+      ? obj.eloHistory.filter(x => typeof x === 'number' && isFinite(x)).slice(-60)
+      : [elo],
+    createdAt: obj && typeof obj.createdAt === 'string' ? obj.createdAt.slice(0, 30) : new Date().toLocaleDateString('zh-TW')
+  };
+}
+
 function loadProfiles() {
   try {
     const raw = JSON.parse(localStorage.getItem('cm_profiles_v1') || 'null');
-    if (raw && Array.isArray(raw.list) && raw.list.length > 0) profilesData = raw;
+    if (raw && Array.isArray(raw.list) && raw.list.length > 0) {
+      profilesData = { activeId: raw.activeId, list: raw.list.map(normalizeProfile) };
+      if (!profilesData.list.some(x => x.id === profilesData.activeId)) profilesData.activeId = profilesData.list[0].id;
+    }
   } catch (e) {}
   updateSidebarProfile();
   const ap = getActiveProfile();
@@ -5443,8 +5673,8 @@ function updateSidebarProfile() {
 }
 
 // Standard Elo calculation (K=32 for first 30 games, K=16 thereafter)
-function recordPlayerMatch(score, oppElo, oppName) {
-  const p = getActiveProfile();
+function recordPlayerMatch(score, oppElo, oppName, profileId) {
+  const p = profilesData.list.find(x => x.id === profileId) || getActiveProfile();
   const totalGames = p.wins + p.draws + p.losses;
   const K = totalGames < 30 ? 32 : 16;
   const expected = 1 / (1 + Math.pow(10, (oppElo - p.elo) / 400));
@@ -5486,14 +5716,14 @@ function renderProfileView() {
   document.getElementById('prof-list').innerHTML = profilesData.list.map(it => {
     const active = it.id === profilesData.activeId;
     return `<div class="flex items-center gap-2 p-2 rounded-lg border ${active ? 'bg-cc-hover border-cc-green' : 'bg-cc-card border-cc-border'}">
-      <button onclick="switchProfile('${it.id}')" class="flex-1 flex items-center gap-2 text-left min-w-0">
-        <span class="text-lg">${it.avatar}</span>
+      <button onclick="switchProfile('${escapeHtml(it.id)}')" class="flex-1 flex items-center gap-2 text-left min-w-0">
+        <span class="text-lg">${escapeHtml(it.avatar)}</span>
         <div class="min-w-0 flex-1">
-          <div class="text-xs font-bold truncate">${it.name} ${active ? '<span class="text-[10px] text-cc-green">● 使用中</span>' : ''}</div>
-          <div class="text-[10px] font-mono text-amber-400">Elo ${it.elo} · ${it.wins}勝/${it.losses}負</div>
+          <div class="text-xs font-bold truncate">${escapeHtml(it.name)} ${active ? '<span class="text-[10px] text-cc-green">● 使用中</span>' : ''}</div>
+          <div class="text-[10px] font-mono text-amber-400">Elo ${escapeHtml(it.elo)} · ${escapeHtml(it.wins)}勝/${escapeHtml(it.losses)}負</div>
         </div>
       </button>
-      ${profilesData.list.length > 1 ? `<button onclick="deleteProfile('${it.id}')" class="text-xs text-cc-dim hover:text-red-400 px-1.5" title="刪除檔案">🗑</button>` : ''}
+      ${profilesData.list.length > 1 ? `<button onclick="deleteProfile('${escapeHtml(it.id)}')" class="text-xs text-cc-dim hover:text-red-400 px-1.5" title="刪除檔案">🗑</button>` : ''}
     </div>`;
   }).join('');
 
@@ -5524,9 +5754,9 @@ function renderProfileView() {
 }
 
 function createNewProfile() {
-  const name = (document.getElementById('new-prof-name').value || '').trim();
+  const name = (document.getElementById('new-prof-name').value || '').trim().slice(0, 30);
   if (!name) { showToast('請輸入暱稱'); return; }
-  const avatar = document.getElementById('new-prof-avatar').value || '😎';
+  const avatar = (document.getElementById('new-prof-avatar').value || '😎').slice(0, 8);
   const id = 'p_' + Date.now();
   profilesData.list.push({
     id, name, avatar,
@@ -5583,8 +5813,9 @@ function handleImportProfile(e) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const obj = JSON.parse(reader.result);
-      if (!obj.name || typeof obj.elo !== 'number') throw new Error('bad');
+      const rawObj = JSON.parse(reader.result);
+      if (!rawObj || typeof rawObj !== 'object' || typeof rawObj.name !== 'string' || !rawObj.name.trim() || typeof rawObj.elo !== 'number' || !isFinite(rawObj.elo)) throw new Error('bad');
+      const obj = normalizeProfile(rawObj);
       obj.id = 'p_' + Date.now();
       profilesData.list.push(obj);
       profilesData.activeId = obj.id;
@@ -5656,12 +5887,14 @@ function goDonateLink(kind) {
 
 function autoJoinFromInviteLink() {
   try {
-    const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
-    if (!/^[A-Z0-9]{4,8}$/.test(room)) return;
+    const params = new URLSearchParams(location.search);
+    const room = (params.get('room') || '').trim().toUpperCase();
+    const token = (params.get('k') || '').trim();
+    if (!/^[A-Z0-9]{4,12}$/.test(room)) return;
     switchView('play');
     setPlayMode('online');
     showToast(`正在加入朋友的房間 ${room}...`);
-    joinOnlineRoom(room);
+    joinOnlineRoom(room, token);
     // Clean the URL so a refresh doesn't silently re-join a stale room.
     history.replaceState(null, '', location.pathname);
   } catch (e) {}
