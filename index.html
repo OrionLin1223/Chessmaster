@@ -278,7 +278,7 @@ tailwind.config = {
           <div class="lg:col-span-5 flex flex-col gap-4">
             <div class="bg-cc-panel border border-cc-border rounded-xl p-6 text-center shadow-lg">
               <h1 class="text-2xl sm:text-3xl font-black tracking-tight leading-tight mb-2">線上玩西洋棋<br><span class="text-cc-green">免費無限次對局回顧</span></h1>
-              <p class="text-sm text-cc-muted mb-6">像 chess.com 一樣享受完整對弈、戰術謎題與開局學習，內建 AI 引擎提供無次數限制的準確率與妙手／漏著分析。</p>
+              <p class="text-sm text-cc-muted mb-6">完整對弈、戰術謎題與開局學習，內建 AI 引擎提供無次數限制的準確率與妙手／漏著分析。</p>
 
               <div class="flex flex-col gap-3">
                 <button onclick="switchView('play')" class="btn-cc py-3.5 px-5 text-lg flex items-center justify-center gap-3">
@@ -968,6 +968,14 @@ tailwind.config = {
         </div>
       </section>
 
+      <!-- Legal / Privacy Footer -->
+      <footer class="mt-10 border-t border-cc-border pt-4 pb-2 text-[11px] leading-relaxed text-cc-dim">
+        <p>ChessMaster 為個人開發的免費西洋棋工具，與 Chess.com、Lichess 等平台無隸屬或合作關係；文中提及之名稱僅供說明棋譜來源。</p>
+        <p class="mt-1.5">對局分析使用開源引擎 <a href="https://github.com/official-stockfish/Stockfish" target="_blank" rel="noopener noreferrer" class="underline hover:text-cc-muted">Stockfish</a>（<a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-cc-muted">GNU GPL v3</a> 授權，原始碼見連結）。</p>
+        <p class="mt-1.5">隱私說明：本站不需註冊帳號；設定、對局紀錄與 Elo 檔案僅儲存在你瀏覽器的 localStorage，不會上傳至本站伺服器。線上對弈使用 PeerJS 點對點連線，連線過程中對手可能得知你的 IP 位址，請勿與陌生人分享對弈代碼以外的個人資訊。</p>
+        <p class="mt-1.5">贊助說明：贊助為自願支持網站開發與維護，不提供商品、會員資格或其他對價權益；付款由 Portaly 處理並開立發票。</p>
+      </footer>
+
     </div>
   </main>
 
@@ -1005,7 +1013,7 @@ tailwind.config = {
         </div>
         <button onclick="closeDonateModal()" class="text-cc-muted hover:text-white text-lg">✕</button>
       </div>
-      <p class="text-xs text-cc-muted leading-relaxed mb-4">本網站所有功能（含無限免費回顧、星座教練與觀戰模式）皆免費開放。如果覺得好用，歡迎小額贊助支持開發與維護！</p>
+      <p class="text-xs text-cc-muted leading-relaxed mb-4">本網站所有功能（含無限免費回顧、星座教練與觀戰模式）皆免費開放。如果覺得好用，歡迎小額贊助支持開發與維護！贊助為自願支持，不提供商品、會員資格或其他對價權益，不贊助也不影響任何功能使用。</p>
 
       <div class="mb-4">
         <div class="text-[11px] font-bold text-cc-muted mb-1.5">選擇支持金額</div>
