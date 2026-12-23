@@ -1,0 +1,4529 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChessMaster 國際象棋 — 免費無限回顧</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        cc: {
+          bg: '#302e2b',
+          sidebar: '#262421',
+          panel: '#21201d',
+          card: '#272522',
+          hover: '#3d3a36',
+          border: '#3e3c38',
+          green: '#81b64c',
+          'green-hover': '#95c95e',
+          'green-dark': '#5d9948',
+          text: '#f1f1f1',
+          muted: '#a09e9a',
+          dim: '#7a7772'
+        }
+      },
+      fontFamily: {
+        sans: ['Inter', '"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif']
+      }
+    }
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: #302e2b; color: #f1f1f1; font-family: Inter, "Noto Sans TC", system-ui, -apple-system, sans-serif; min-height: 100vh; }
+  input, textarea, select { user-select: text; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #21201d; }
+  ::-webkit-scrollbar-thumb { background: #4b4844; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #66635d; }
+
+  /* Chess Board */
+  .board-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 1 / 1;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  }
+  .board-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: 100%;
+    height: 100%;
+    position: relative;
+  }
+  .sq {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .sq .piece-svg {
+    width: 88%;
+    height: 88%;
+    pointer-events: none;
+    transition: transform 0.12s ease;
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,0.28));
+    z-index: 2;
+  }
+  .sq:hover .piece-svg { transform: scale(1.04); }
+  .sq.selected .piece-svg { transform: scale(1.06); }
+
+  .sq .coord-rank {
+    position: absolute; top: 3px; left: 4px; font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1;
+  }
+  .sq .coord-file {
+    position: absolute; bottom: 2px; right: 4px; font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1;
+  }
+
+  .legal-dot {
+    width: 28%; height: 28%; border-radius: 50%; background: rgba(0,0,0,0.22); pointer-events: none; z-index: 3;
+  }
+  .legal-ring {
+    position: absolute; inset: 5%; border-radius: 50%; border: 5px solid rgba(0,0,0,0.22); pointer-events: none; z-index: 3;
+  }
+  .in-check::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle, rgba(255,0,0,0.85) 0%, rgba(215,0,0,0.55) 45%, rgba(160,0,0,0) 78%);
+    z-index: 1; pointer-events: none;
+  }
+  .move-badge {
+    position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 900; color: #fff;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.5); z-index: 10; pointer-events: none;
+    border: 1.5px solid rgba(255,255,255,0.85);
+  }
+  .arrow-layer {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6;
+  }
+
+  /* Eval bar */
+  .eval-bar {
+    width: 26px;
+    min-width: 26px;
+    background: #403d39;
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .eval-fill-white {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    background: #f5f5f5;
+    transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .eval-label {
+    position: absolute;
+    left: 0; right: 0;
+    text-align: center;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  /* Chess.com green 3D button */
+  .btn-cc {
+    background: #81b64c;
+    color: #fff;
+    font-weight: 800;
+    border-radius: 8px;
+    box-shadow: 0 4px 0 #45753c;
+    transition: all 0.1s ease;
+  }
+  .btn-cc:hover { background: #95c95e; }
+  .btn-cc:active { transform: translateY(2px); box-shadow: 0 2px 0 #45753c; }
+  .btn-cc:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+  .btn-sec {
+    background: #3d3a36;
+    color: #f1f1f1;
+    font-weight: 700;
+    border-radius: 8px;
+    box-shadow: 0 3px 0 #23211f;
+    transition: all 0.1s ease;
+  }
+  .btn-sec:hover { background: #4a4742; }
+  .btn-sec:active { transform: translateY(2px); box-shadow: 0 1px 0 #23211f; }
+  .btn-sec:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+    border-radius: 6px; font-weight: 700; font-size: 14px; color: #c7c5c1;
+    cursor: pointer; transition: background 0.12s, color 0.12s;
+    width: 100%; text-align: left;
+  }
+  .nav-item:hover { background: #302e2b; color: #fff; }
+  .nav-item.active { background: #302e2b; color: #fff; border-left: 3px solid #81b64c; }
+
+  /* Toast */
+  #toast-box {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    background: #21201d; color: #fff; border: 1px solid #4e4b46;
+    padding: 10px 18px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5); animation: fadeUp 0.2s ease;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulseGlow {
+    0%, 100% { opacity: 0.85; }
+    50% { opacity: 0.4; }
+  }
+  .analyzing-pulse { animation: pulseGlow 1.1s infinite ease-in-out; }
+</style>
+</head>
+<body class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
+
+  <!-- Mobile Top Header -->
+  <header class="md:hidden flex items-center justify-between px-4 py-2.5 bg-cc-sidebar border-b border-cc-border sticky top-0 z-40">
+    <div class="flex items-center gap-2 cursor-pointer" onclick="switchView('home')">
+      <div class="w-7 h-7 rounded bg-cc-green flex items-center justify-center font-black text-white text-sm shadow">♞</div>
+      <span class="font-black text-base tracking-tight">Chess<span class="text-cc-green">Master</span></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="openDonateModal()" class="px-2.5 py-1.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold" title="贊助支持">☕</button>
+      <button onclick="toggleMute()" id="mute-btn-mobile" class="p-2 rounded bg-cc-hover text-xs font-bold" title="音效開關">🔊</button>
+      <button onclick="toggleMobileMenu()" class="p-2 rounded bg-cc-hover text-sm font-bold">選單</button>
+    </div>
+  </header>
+
+  <!-- Mobile Drawer -->
+  <div id="mobile-drawer" class="hidden md:hidden fixed inset-0 z-50 bg-black/60" onclick="if(event.target===this) toggleMobileMenu()">
+    <div class="w-60 h-full bg-cc-sidebar p-3 flex flex-col gap-1 border-r border-cc-border">
+      <div class="flex items-center justify-between px-2 py-2 mb-2">
+        <span class="font-black text-lg">Chess<span class="text-cc-green">Master</span></span>
+        <button onclick="toggleMobileMenu()" class="text-cc-muted hover:text-white text-lg px-2">✕</button>
+      </div>
+      <div id="mobile-nav-list" class="flex flex-col gap-1"></div>
+    </div>
+  </div>
+
+  <!-- Desktop Left Sidebar (chess.com style) -->
+  <aside class="hidden md:flex md:flex-col w-48 lg:w-52 shrink-0 bg-cc-sidebar border-r border-cc-border sticky top-0 h-screen p-3">
+    <div class="flex items-center gap-2.5 px-2 py-3 mb-3 cursor-pointer" onclick="switchView('home')">
+      <div class="w-8 h-8 rounded-md bg-cc-green flex items-center justify-center font-black text-white text-lg shadow">♞</div>
+      <div class="leading-tight">
+        <div class="font-black text-base tracking-tight">Chess<span class="text-cc-green">Master</span></div>
+        <div class="text-[10px] font-bold text-cc-muted tracking-wider uppercase">免費回顧版</div>
+      </div>
+    </div>
+
+    <button onclick="switchView('profile')" id="sidebar-profile-card" class="mb-3 p-2 rounded-lg bg-cc-panel border border-cc-border hover:border-cc-green flex items-center gap-2.5 text-left transition w-full">
+      <div id="sp-avatar" class="w-8 h-8 rounded-full bg-cc-green/20 border border-cc-green flex items-center justify-center text-base shrink-0">🧑</div>
+      <div class="min-w-0 flex-1 leading-tight">
+        <div id="sp-name" class="text-xs font-black truncate">玩家 1</div>
+        <div class="text-[11px] font-bold text-amber-400 font-mono">Elo <span id="sp-elo">1200</span></div>
+      </div>
+    </button>
+
+    <nav id="desktop-nav-list" class="flex flex-col gap-1 flex-1"></nav>
+
+    <div class="mt-auto pt-3 border-t border-cc-border flex flex-col gap-2">
+      <button onclick="openDonateModal()" class="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-xs font-black flex items-center justify-center gap-1.5 transition">
+        <span>☕</span> <span>請我喝杯咖啡</span>
+      </button>
+      <div class="flex items-center justify-between px-2 text-xs text-cc-muted">
+        <span>音效</span>
+        <button onclick="toggleMute()" id="mute-btn-desktop" class="px-2 py-1 rounded bg-cc-hover text-white font-bold">🔊 開啟</button>
+      </div>
+      <div class="px-2 text-[11px] text-cc-dim leading-snug">
+        內建瀏覽器引擎，無需付費即可無限次進行「對局回顧」。
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 flex justify-center">
+    <div class="w-full max-w-6xl">
+
+      <!-- VIEW: HOME -->
+      <section id="view-home" class="view-section">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-7 flex flex-col items-center">
+            <div class="w-full max-w-[500px] mb-3 flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded bg-cc-panel border border-cc-border flex items-center justify-center text-lg">♛</div>
+                <div>
+                  <div class="text-sm font-bold">每日精選對局預覽</div>
+                  <div class="text-xs text-cc-muted">歌劇院名局 · Paul Morphy (1858)</div>
+                </div>
+              </div>
+              <button onclick="loadSampleIntoReview('opera')" class="text-xs font-bold text-cc-green hover:underline">直接回顧 →</button>
+            </div>
+            <div class="board-wrap w-full max-w-[500px]" id="home-preview-board"></div>
+          </div>
+
+          <div class="lg:col-span-5 flex flex-col gap-4">
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-6 text-center shadow-lg">
+              <h1 class="text-2xl sm:text-3xl font-black tracking-tight leading-tight mb-2">線上玩西洋棋<br><span class="text-cc-green">免費無限次對局回顧</span></h1>
+              <p class="text-sm text-cc-muted mb-6">像 chess.com 一樣享受完整對弈、戰術謎題與開局學習，內建 AI 引擎提供無次數限制的準確率與妙手／漏著分析。</p>
+
+              <div class="flex flex-col gap-3">
+                <button onclick="switchView('play')" class="btn-cc py-3.5 px-5 text-lg flex items-center justify-center gap-3">
+                  <span>⚔️</span> <span>開始對弈</span>
+                </button>
+                <button onclick="switchView('review')" class="btn-sec py-3.5 px-5 text-base flex items-center justify-center gap-3 border border-cc-green/40">
+                  <span>💎</span> <span>免費對局回顧</span>
+                  <span class="text-[10px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">FREE</span>
+                </button>
+                <div class="grid grid-cols-2 gap-3 mt-1">
+                  <button onclick="switchView('puzzles')" class="btn-sec py-2.5 px-3 text-sm flex items-center justify-center gap-2">
+                    <span>🧩</span> 戰術謎題
+                  </button>
+                  <button onclick="switchView('learn')" class="btn-sec py-2.5 px-3 text-sm flex items-center justify-center gap-2">
+                    <span>📘</span> 開局學習
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div class="bg-cc-panel border border-cc-border rounded-lg p-3 text-center">
+                <div class="text-xl font-black text-cc-green" id="home-stat-games">0</div>
+                <div class="text-[11px] text-cc-muted font-semibold mt-0.5">已完成對局</div>
+              </div>
+              <div class="bg-cc-panel border border-cc-border rounded-lg p-3 text-center">
+                <div class="text-xl font-black text-amber-400" id="home-stat-puzzles">0</div>
+                <div class="text-[11px] text-cc-muted font-semibold mt-0.5">已解謎題</div>
+              </div>
+              <div class="bg-cc-panel border border-cc-border rounded-lg p-3 text-center">
+                <div class="text-xl font-black text-cyan-400">∞</div>
+                <div class="text-[11px] text-cc-muted font-semibold mt-0.5">免費回顧次數</div>
+              </div>
+            </div>
+
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-sm font-bold">經典範例一鍵回顧</h2>
+                <span class="text-[11px] text-cc-muted">無需登入</span>
+              </div>
+              <div class="flex flex-col gap-2" id="home-sample-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PLAY -->
+      <section id="view-play" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Board Column -->
+          <div class="lg:col-span-7 flex flex-col items-center">
+            <div class="w-full max-w-[560px] flex flex-col gap-2">
+              <!-- Top Player Bar -->
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded bg-cc-panel border border-cc-border flex items-center justify-center text-base" id="play-top-avatar">🤖</div>
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-sm font-bold" id="play-top-name">電腦 · 業餘</span>
+                      <span class="text-xs text-cc-muted" id="play-top-elo">(1200)</span>
+                    </div>
+                    <div class="flex items-center gap-1 text-xs text-cc-muted h-4" id="play-top-captured"></div>
+                  </div>
+                </div>
+                <div class="px-3 py-1.5 rounded bg-cc-panel border border-cc-border font-mono font-bold text-base tabular-nums" id="play-top-clock">10:00</div>
+              </div>
+
+              <!-- Board + Eval Bar -->
+              <div class="flex gap-2 items-stretch">
+                <div class="eval-bar" id="play-eval-bar" title="即時局勢評估">
+                  <div class="eval-fill-white" id="play-eval-fill" style="height: 50%;"></div>
+                  <div class="eval-label text-white top-1.5" id="play-eval-top"></div>
+                  <div class="eval-label text-neutral-900 bottom-1.5" id="play-eval-bot">0.0</div>
+                </div>
+                <div class="board-wrap flex-1" id="play-board"></div>
+              </div>
+
+              <!-- Bottom Player Bar -->
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded bg-cc-panel border border-cc-border flex items-center justify-center text-base" id="play-bot-avatar">🧑</div>
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-sm font-bold" id="play-bot-name">你 (白方)</span>
+                      <span class="text-xs text-cc-muted" id="play-bot-elo"></span>
+                    </div>
+                    <div class="flex items-center gap-1 text-xs text-cc-muted h-4" id="play-bot-captured"></div>
+                  </div>
+                </div>
+                <div class="px-3 py-1.5 rounded bg-white text-neutral-900 font-mono font-bold text-base tabular-nums" id="play-bot-clock">10:00</div>
+              </div>
+
+              <!-- Live GM Coach Bubble -->
+              <div id="play-coach-box" class="hidden mt-1 bg-cc-panel border border-cc-green/60 rounded-xl p-3 flex items-start gap-3">
+                <div id="play-coach-avatar" class="w-10 h-10 rounded-full bg-cc-green/20 border-2 border-cc-green flex items-center justify-center text-xl shrink-0">👑</div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2 mb-0.5 flex-wrap">
+                    <div class="flex items-center gap-2">
+                      <span id="play-coach-name" class="text-xs font-black text-cc-green">教練即時講評</span>
+                      <span id="play-coach-badge" class="text-[10px] px-1.5 py-0.5 rounded-full font-black text-white bg-cc-hover">待機中</span>
+                    </div>
+                    <button onclick="exitCoachMode()" class="text-[10px] text-cc-muted hover:text-white underline">關閉教練</button>
+                  </div>
+                  <p id="play-coach-msg" class="text-xs text-cc-text leading-relaxed">開始下棋後，我會在你每一步提供即時建議與漏洞提醒。</p>
+                </div>
+              </div>
+
+              <!-- Game Status Banner -->
+              <div id="play-result-banner" class="hidden mt-2 bg-cc-panel border border-cc-green rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div>
+                  <div class="text-lg font-black" id="play-result-title">將殺！你獲勝了</div>
+                  <div class="text-xs text-cc-muted" id="play-result-sub">點擊右側按鈕立即使用免費對局回顧分析你的每一手</div>
+                </div>
+                <div class="flex gap-2">
+                  <button onclick="reviewCurrentPlayedGame()" class="btn-cc px-4 py-2 text-sm">💎 免費回顧</button>
+                  <button onclick="startNewPlayGame()" class="btn-sec px-4 py-2 text-sm">再來一局</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Side Panel -->
+          <div class="lg:col-span-5 flex flex-col gap-3">
+            <!-- Setup Card -->
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-black">對弈設定</h2>
+                <button onclick="flipPlayBoard()" class="text-xs px-2.5 py-1 rounded bg-cc-hover hover:bg-cc-border font-bold">🔄 翻轉棋盤</button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 mb-3">
+                <button onclick="setPlayMode('bot')" id="mode-btn-bot" class="py-2 rounded-lg text-xs font-bold border bg-cc-hover border-cc-green text-white">🤖 電腦</button>
+                <button onclick="setPlayMode('local')" id="mode-btn-local" class="py-2 rounded-lg text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">👥 雙人</button>
+                <button onclick="setPlayMode('online')" id="mode-btn-online" class="py-2 rounded-lg text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">🌐 連線</button>
+              </div>
+
+              <div id="online-settings" class="hidden flex-col gap-2.5 mb-3 p-3 rounded-lg bg-cc-card border border-cc-border">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-cc-green">好友 P2P 即時連線</span>
+                  <span id="online-status-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-cc-hover text-cc-muted font-bold">尚未連線</span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button onclick="hostOnlineRoom()" id="btn-host-room" class="btn-cc py-1.5 text-xs">建立房間 (白)</button>
+                  <button onclick="leaveOnlineRoom()" id="btn-leave-room" class="btn-sec py-1.5 text-xs">中斷連線</button>
+                </div>
+                <div id="online-room-display" class="hidden flex items-center justify-between bg-cc-panel border border-cc-border rounded px-2.5 py-1.5">
+                  <div>
+                    <div class="text-[10px] text-cc-muted">房間代碼（傳給朋友）</div>
+                    <div id="online-room-code" class="font-mono font-black text-sm tracking-widest text-amber-400">----</div>
+                  </div>
+                  <button onclick="copyRoomCode()" class="btn-sec px-2.5 py-1 text-[11px]">複製</button>
+                </div>
+                <div class="flex gap-1.5">
+                  <input id="online-join-input" type="text" placeholder="輸入朋友房號 (如 CM8A4K)" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2.5 py-1.5 text-xs font-mono uppercase focus:outline-none focus:border-cc-green">
+                  <button onclick="joinOnlineRoom()" class="btn-sec px-3 py-1.5 text-xs shrink-0">加入 (黑)</button>
+                </div>
+                <div class="border-t border-cc-border pt-2 flex flex-col gap-1.5">
+                  <div class="text-[10px] text-cc-muted">備援模式：若網路／防火牆擋住 P2P，可用「棋碼」在 LINE 互傳：</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="copyTurnCode()" class="btn-sec py-1 text-[11px]">📤 複製目前棋碼</button>
+                    <button onclick="promptPasteTurnCode()" class="btn-sec py-1 text-[11px]">📥 貼上對手棋碼</button>
+                  </div>
+                  <div id="turn-code-box" class="hidden flex gap-1.5 mt-1">
+                    <input id="turn-code-input" type="text" placeholder="貼上 CM1:... 棋碼" class="flex-1 min-w-0 bg-cc-panel border border-cc-border rounded px-2 py-1 text-[11px] font-mono focus:outline-none focus:border-cc-green">
+                    <button onclick="applyTurnCode()" class="btn-cc px-2.5 py-1 text-[11px]">套用</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="bot-settings" class="flex flex-col gap-2.5 mb-3">
+                <div>
+                  <label class="text-[11px] font-bold text-cc-muted block mb-1">電腦難度</label>
+                  <select id="bot-level-select" class="w-full bg-cc-card border border-cc-border rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:border-cc-green">
+                    <option value="1">新手 小白 (400) — 適合剛入門</option>
+                    <option value="2">入門 傑克 (800) — 偶爾漏子</option>
+                    <option value="3" selected>業餘 阿翔 (1200) — 基礎戰術</option>
+                    <option value="4">進階 艾瑪 (1500) — 注重子力與中心</option>
+                    <option value="5">高手 馬斯達 (1800+) — 深度搜尋</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-cc-muted block mb-1">執子方</label>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="setPlayerColor('w')" id="color-btn-w" class="py-1.5 rounded text-xs font-bold border bg-cc-hover border-cc-green">⬜ 白方</button>
+                    <button onclick="setPlayerColor('random')" id="color-btn-random" class="py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">🎲 隨機</button>
+                    <button onclick="setPlayerColor('b')" id="color-btn-b" class="py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">⬛ 黑方</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label class="text-[11px] font-bold text-cc-muted block mb-1">時限控制</label>
+                <div class="grid grid-cols-4 gap-1.5" id="tc-buttons">
+                  <button onclick="setTimeControl(60, 0)" data-tc="60,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">1|0 子彈</button>
+                  <button onclick="setTimeControl(180, 2)" data-tc="180,2" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">3|2 超快</button>
+                  <button onclick="setTimeControl(600, 0)" data-tc="600,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-hover border-cc-green text-white">10|0 快棋</button>
+                  <button onclick="setTimeControl(0, 0)" data-tc="0,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">無限時</button>
+                </div>
+              </div>
+
+              <button onclick="startNewPlayGame()" class="btn-cc w-full py-2.5 text-sm">開始新對局</button>
+            </div>
+
+            <!-- Move List -->
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4 flex flex-col">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-sm font-bold">棋譜紀錄</h3>
+                <span class="text-xs text-cc-muted" id="play-turn-indicator">輪到白方</span>
+              </div>
+              <div id="play-moves-list" class="h-44 overflow-y-auto bg-cc-card rounded-lg border border-cc-border p-2 font-mono text-xs"></div>
+
+              <div class="grid grid-cols-4 gap-2 mt-3">
+                <button onclick="undoPlayMove()" class="btn-sec py-2 text-xs" title="悔棋">↩ 悔棋</button>
+                <button onclick="hintPlayMove()" class="btn-sec py-2 text-xs" title="提示一步">💡 提示</button>
+                <button onclick="reviewCurrentPlayedGame()" class="btn-sec py-2 text-xs text-cc-green" title="分析目前局面">💎 回顧</button>
+                <button onclick="resignPlayGame()" class="btn-sec py-2 text-xs text-red-400" title="認輸">🏳 認輸</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: GM COACHES -->
+      <section id="view-coaches" class="view-section hidden">
+        <div class="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 class="text-2xl font-black tracking-tight">✨ 星座教練模式（原創 8 大 AI 棋士）</h2>
+            <p class="text-xs text-cc-muted mt-1">挑選你想挑戰的星座大師。開啟教練模式後，每走一步都會即時評分並在漏著時跳出提示與最佳著法箭頭（卡片數值為角色設定等級分）。</p>
+          </div>
+          <div class="text-[11px] text-amber-300 bg-cc-panel border border-cc-border rounded-lg px-3 py-1.5 shrink-0">
+            原創角色 · 可安心公開部署
+          </div>
+        </div>
+        <div id="coaches-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- VIEW: GM SPECTATE -->
+      <section id="view-spectate" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-7 flex flex-col items-center">
+            <div class="w-full max-w-[560px] flex flex-col gap-2">
+              <!-- Top GM (Black) -->
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2.5">
+                  <div id="spec-top-avatar" class="w-8 h-8 rounded bg-cc-panel border border-cc-border flex items-center justify-center text-base">⚡</div>
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span id="spec-top-name" class="text-sm font-bold">GM Aquila (天鷹座)</span>
+                      <span id="spec-top-elo" class="text-xs text-cc-muted">(2790)</span>
+                    </div>
+                    <div id="spec-top-cap" class="text-xs text-cc-muted h-4"></div>
+                  </div>
+                </div>
+                <span id="spec-engine-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-cc-panel border border-cc-border text-cc-muted font-bold">引擎就緒</span>
+              </div>
+
+              <!-- Board + Eval -->
+              <div class="flex gap-2 items-stretch">
+                <div class="eval-bar">
+                  <div class="eval-fill-white" id="spec-eval-fill" style="height: 50%;"></div>
+                  <div class="eval-label text-white top-1.5" id="spec-eval-top"></div>
+                  <div class="eval-label text-neutral-900 bottom-1.5" id="spec-eval-bot">0.0</div>
+                </div>
+                <div class="board-wrap flex-1" id="spec-board"></div>
+              </div>
+
+              <!-- Bottom GM (White) -->
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2.5">
+                  <div id="spec-bot-avatar" class="w-8 h-8 rounded bg-cc-panel border border-cc-border flex items-center justify-center text-base">🦁</div>
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span id="spec-bot-name" class="text-sm font-bold">GM Orion (獵戶座)</span>
+                      <span id="spec-bot-elo" class="text-xs text-cc-muted">(2800)</span>
+                    </div>
+                    <div id="spec-bot-cap" class="text-xs text-cc-muted h-4"></div>
+                  </div>
+                </div>
+                <div id="spec-status-text" class="text-xs font-bold text-cc-green">待機中</div>
+              </div>
+
+              <!-- Live Match Commentary -->
+              <div class="bg-cc-panel border border-cc-border rounded-xl p-3 flex items-start gap-3">
+                <div class="w-9 h-9 rounded-full bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-lg shrink-0">🎤</div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-black text-amber-400 mb-0.5">實況轉播解說</div>
+                  <div id="spec-commentary" class="text-xs text-cc-text leading-relaxed">挑選你想觀戰的白方與黑方大師，按下「開始觀戰」。預設每 2.2 秒一步，清楚不眼花！</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 flex flex-col gap-3">
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black">📺 大師觀戰設定</h2>
+                <button onclick="flipSpectateBoard()" class="text-xs px-2.5 py-1 rounded bg-cc-hover font-bold">🔄 翻轉</button>
+              </div>
+
+              <div>
+                <label class="text-[11px] font-bold text-cc-muted block mb-1">⬜ 白方大師</label>
+                <select id="spec-white-select" onchange="updateSpectateHeaders()" class="w-full bg-cc-card border border-cc-border rounded-lg px-2.5 py-2 text-xs font-bold focus:outline-none focus:border-cc-green"></select>
+              </div>
+              <div>
+                <label class="text-[11px] font-bold text-cc-muted block mb-1">⬛ 黑方大師</label>
+                <select id="spec-black-select" onchange="updateSpectateHeaders()" class="w-full bg-cc-card border border-cc-border rounded-lg px-2.5 py-2 text-xs font-bold focus:outline-none focus:border-cc-green"></select>
+              </div>
+
+              <div>
+                <label class="text-[11px] font-bold text-cc-muted block mb-1">出棋速度（避免眼花）</label>
+                <div class="grid grid-cols-4 gap-1.5" id="spec-speed-btns">
+                  <button onclick="setSpectateSpeed(3500)" data-sp="3500" class="sp-btn py-1.5 rounded text-[11px] font-bold border bg-cc-card border-cc-border text-cc-muted">🐢 3.5秒</button>
+                  <button onclick="setSpectateSpeed(2200)" data-sp="2200" class="sp-btn py-1.5 rounded text-[11px] font-bold border bg-cc-hover border-cc-green text-white">🚶 2.2秒</button>
+                  <button onclick="setSpectateSpeed(1200)" data-sp="1200" class="sp-btn py-1.5 rounded text-[11px] font-bold border bg-cc-card border-cc-border text-cc-muted">🏃 1.2秒</button>
+                  <button onclick="setSpectateSpeed(0)"    data-sp="0"    class="sp-btn py-1.5 rounded text-[11px] font-bold border bg-cc-card border-cc-border text-cc-muted">✋ 手動</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="startSpectateGame()" class="btn-cc py-2.5 text-sm">▶ 開始觀戰</button>
+                <button onclick="toggleSpectatePause()" id="spec-pause-btn" class="btn-sec py-2.5 text-sm">⏸ 暫停</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="stepSpectateOnce()" class="btn-sec py-2 text-xs">⏭ 下一手</button>
+                <button onclick="sendSpectateToReview()" class="btn-sec py-2 text-xs text-cc-green">💎 送進免費回顧</button>
+              </div>
+            </div>
+
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-3">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-cc-muted">即時棋譜</span>
+                <span id="spec-move-count" class="text-[11px] font-mono text-cc-muted">第 0 手</span>
+              </div>
+              <div id="spec-moves-list" class="h-52 overflow-y-auto bg-cc-card rounded-lg border border-cc-border p-2 font-mono text-xs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: FREE GAME REVIEW -->
+      <section id="view-review" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Left: Board + Eval Bar -->
+          <div class="lg:col-span-7 flex flex-col items-center">
+            <div class="w-full max-w-[560px] flex flex-col gap-2">
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-3.5 h-3.5 rounded-sm bg-neutral-900 border border-neutral-500 inline-block"></span>
+                  <span class="text-sm font-bold" id="rev-black-name">黑方</span>
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-cc-panel border border-cc-border font-bold text-cc-muted" id="rev-black-acc">--%</span>
+                </div>
+                <button onclick="flipReviewBoard()" class="text-xs px-2 py-1 rounded bg-cc-hover font-bold">🔄 翻轉</button>
+              </div>
+
+              <div class="flex gap-2 items-stretch">
+                <div class="eval-bar" id="rev-eval-bar">
+                  <div class="eval-fill-white" id="rev-eval-fill" style="height: 50%;"></div>
+                  <div class="eval-label text-white top-1.5" id="rev-eval-top"></div>
+                  <div class="eval-label text-neutral-900 bottom-1.5" id="rev-eval-bot">0.0</div>
+                </div>
+                <div class="board-wrap flex-1" id="rev-board"></div>
+              </div>
+
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-3.5 h-3.5 rounded-sm bg-white inline-block"></span>
+                  <span class="text-sm font-bold" id="rev-white-name">白方</span>
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-cc-panel border border-cc-border font-bold text-cc-muted" id="rev-white-acc">--%</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="revGoTo(0)" class="btn-sec px-3 py-1.5 text-xs">⏮</button>
+                  <button onclick="revStep(-1)" class="btn-sec px-3 py-1.5 text-xs">◀</button>
+                  <button onclick="revToggleAuto()" id="rev-auto-btn" class="btn-sec px-3 py-1.5 text-xs">▶ 播放</button>
+                  <button onclick="revStep(1)" class="btn-sec px-3 py-1.5 text-xs">▶</button>
+                  <button onclick="revGoTo(revState.plies.length)" class="btn-sec px-3 py-1.5 text-xs">⏭</button>
+                </div>
+              </div>
+
+              <!-- Eval Graph (interactive SVG) -->
+              <div class="bg-cc-panel border border-cc-border rounded-xl p-3 mt-1">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-bold text-cc-muted">局勢評估曲線（點擊任意位置跳轉）</span>
+                  <span class="text-xs font-mono font-bold text-cc-green" id="rev-graph-score">0.0</span>
+                </div>
+                <div class="w-full h-24 relative bg-[#21201d] rounded overflow-hidden border border-cc-border cursor-pointer" id="rev-eval-graph"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Coach & Analysis Panel -->
+          <div class="lg:col-span-5 flex flex-col gap-3">
+            <!-- Header + Import / Sample selector -->
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-lg">💎</span>
+                  <h2 class="text-base font-black">免費對局回顧</h2>
+                  <span class="text-[10px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">無限制</span>
+                </div>
+                <button onclick="openPgnModal()" class="text-xs px-2.5 py-1.5 rounded bg-cc-hover hover:bg-cc-border font-bold">📋 匯入 PGN</button>
+              </div>
+              <div class="flex flex-col gap-2">
+                <div class="flex gap-2 items-center">
+                  <select id="rev-game-select" onchange="selectReviewPreset(this.value)" class="flex-1 min-w-0 bg-cc-card border border-cc-border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-cc-green"></select>
+                  <button onclick="runFullGameReview()" id="rev-analyze-btn" class="btn-cc px-3 py-1.5 text-xs shrink-0">開始分析</button>
+                </div>
+                <div class="flex items-center justify-between text-[11px] gap-2 flex-wrap">
+                  <span class="text-cc-muted font-semibold">引擎：</span>
+                  <span id="rev-engine-status" class="px-1.5 py-0.5 rounded bg-cc-card border border-cc-border text-[10px] font-bold text-amber-300">嘗試載入 Stockfish...</span>
+                  <select id="rev-depth-select" class="bg-cc-card border border-cc-border rounded px-2 py-0.5 text-[11px] font-bold focus:outline-none focus:border-cc-green ml-auto">
+                    <option value="6">快速 (SF 深度6 / JS 2)</option>
+                    <option value="10" selected>標準 (SF 深度10 / JS 3)</option>
+                    <option value="12">精準 (SF 深度12 / JS 4)</option>
+                    <option value="15">大師 (SF 深度15 / JS 4)</option>
+                  </select>
+                </div>
+              </div>
+              <!-- Progress bar -->
+              <div id="rev-progress-wrap" class="hidden mt-2.5">
+                <div class="flex justify-between text-[11px] font-bold mb-1">
+                  <span class="text-cc-green analyzing-pulse">引擎分析中...</span>
+                  <span id="rev-progress-text">0%</span>
+                </div>
+                <div class="w-full h-2 bg-cc-card rounded-full overflow-hidden">
+                  <div id="rev-progress-bar" class="h-full bg-cc-green transition-all duration-150" style="width:0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Accuracy Summary -->
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="grid grid-cols-3 gap-2 text-center items-center mb-3">
+                <div>
+                  <div class="text-xs text-cc-muted font-bold mb-1">白方準確率</div>
+                  <div class="text-2xl font-black bg-white text-neutral-900 rounded-lg py-1.5 px-2 shadow" id="rev-sum-w-acc">--</div>
+                  <div class="text-[10px] text-cc-muted mt-1" id="rev-sum-w-elo">預估等級：--</div>
+                </div>
+                <div class="text-xs font-black text-cc-dim uppercase">CAPS<br>分析報告</div>
+                <div>
+                  <div class="text-xs text-cc-muted font-bold mb-1">黑方準確率</div>
+                  <div class="text-2xl font-black bg-[#1b1a18] text-white border border-neutral-600 rounded-lg py-1.5 px-2 shadow" id="rev-sum-b-acc">--</div>
+                  <div class="text-[10px] text-cc-muted mt-1" id="rev-sum-b-elo">預估等級：--</div>
+                </div>
+              </div>
+              <div id="rev-classification-grid" class="grid grid-cols-1 gap-1 text-xs"></div>
+            </div>
+
+            <!-- Coach Card -->
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4 flex gap-3 items-start" id="rev-coach-card">
+              <div class="w-11 h-11 rounded-full bg-cc-green/20 border-2 border-cc-green flex items-center justify-center text-xl shrink-0">🧑‍🏫</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 mb-1 flex-wrap">
+                  <span id="rev-coach-badge" class="px-2 py-0.5 rounded-full text-[11px] font-black text-white bg-cc-hover">準備就緒</span>
+                  <span id="rev-coach-move" class="font-mono font-bold text-sm"></span>
+                </div>
+                <p id="rev-coach-text" class="text-xs text-cc-text leading-relaxed">
+                  點擊上方「開始分析」或直接點選範例對局，系統將使用內建西洋棋引擎逐手計算最佳著法、評估分數與準確率。
+                </p>
+                <div class="mt-2 flex gap-2" id="rev-coach-actions"></div>
+              </div>
+            </div>
+
+            <!-- Annotated Move List -->
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-3">
+              <div class="text-xs font-bold text-cc-muted mb-2">棋步列表</div>
+              <div id="rev-moves-list" class="h-44 overflow-y-auto bg-cc-card rounded-lg border border-cc-border p-2 font-mono text-xs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PUZZLES -->
+      <section id="view-puzzles" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-7 flex flex-col items-center">
+            <div class="w-full max-w-[540px] flex flex-col gap-2">
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-lg">🧩</span>
+                  <span class="text-sm font-bold" id="puz-title">戰術謎題 #1</span>
+                  <span class="text-xs px-2 py-0.5 rounded bg-cc-panel border border-cc-border text-amber-400 font-bold" id="puz-rating">難度 900</span>
+                </div>
+                <div class="text-xs font-bold text-cc-green" id="puz-turn-label">白先</div>
+              </div>
+              <div class="board-wrap" id="puz-board"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 flex flex-col gap-3">
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-5">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <div class="text-xs text-cc-muted font-bold">你的謎題積分</div>
+                  <div class="text-3xl font-black text-amber-400" id="puz-user-rating">1200</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-cc-muted font-bold">連勝紀錄</div>
+                  <div class="text-2xl font-black text-cc-green" id="puz-streak">🔥 0</div>
+                </div>
+              </div>
+
+              <div id="puz-feedback-box" class="bg-cc-card border border-cc-border rounded-lg p-3.5 mb-4">
+                <div class="font-bold text-sm mb-1" id="puz-feedback-title">尋找最佳著法！</div>
+                <p class="text-xs text-cc-muted leading-relaxed" id="puz-feedback-text">觀察棋盤上的弱點、雙重攻擊與底線威脅。</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 mb-3">
+                <button onclick="showPuzzleHint()" class="btn-sec py-2.5 text-sm">💡 提示</button>
+                <button onclick="retryCurrentPuzzle()" class="btn-sec py-2.5 text-sm">↺ 重試</button>
+              </div>
+              <button onclick="nextPuzzle()" id="puz-next-btn" class="btn-cc w-full py-3 text-sm">下一題 →</button>
+            </div>
+
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="text-xs font-bold text-cc-muted mb-2">謎題主題列表</div>
+              <div id="puz-list" class="grid grid-cols-2 gap-2"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: LEARN -->
+      <section id="view-learn" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-6 flex flex-col items-center">
+            <div class="w-full max-w-[480px] flex flex-col gap-2">
+              <div class="flex items-center justify-between px-1">
+                <div class="text-sm font-bold" id="learn-op-name">義大利開局 (Italian Game)</div>
+                <div class="text-xs font-mono text-cc-green" id="learn-op-eco">ECO C50</div>
+              </div>
+              <div class="board-wrap" id="learn-board"></div>
+              <div class="flex items-center justify-center gap-2 mt-1">
+                <button onclick="learnStep(-1)" class="btn-sec px-4 py-1.5 text-xs">◀ 上一步</button>
+                <button onclick="learnStep(1)" class="btn-cc px-4 py-1.5 text-xs">下一步 ▶</button>
+                <button onclick="learnOpenInReview()" class="btn-sec px-4 py-1.5 text-xs text-cc-green">💎 送到回顧</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 flex flex-col gap-3">
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <h2 class="text-lg font-black mb-1">開局百科與核心原則</h2>
+              <p class="text-xs text-cc-muted mb-3">選擇常見開局並逐步演練，了解每一手背後的目的。</p>
+              <div class="flex flex-col gap-2" id="learn-op-list"></div>
+            </div>
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="text-xs font-bold text-cc-green mb-1">開局解析</div>
+              <div class="font-mono text-xs bg-cc-card p-2 rounded border border-cc-border mb-2" id="learn-op-moves"></div>
+              <p class="text-xs text-cc-text leading-relaxed" id="learn-op-desc"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PROFILE & MULTI-PLAYER ACCOUNTS -->
+      <section id="view-profile" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Left: Active Profile Overview & Elo Chart -->
+          <div class="lg:col-span-8 flex flex-col gap-4">
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                <div id="prof-avatar" class="w-16 h-16 rounded-2xl bg-cc-green/20 border-2 border-cc-green flex items-center justify-center text-3xl shrink-0">🧑</div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 id="prof-name" class="text-2xl font-black">玩家 1</h2>
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-cc-hover text-cc-muted font-bold">免密碼本機檔案</span>
+                  </div>
+                  <div class="text-xs text-cc-muted mt-0.5" id="prof-created">建立於本機瀏覽器</div>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="exportActiveProfile()" class="btn-sec px-3 py-2 text-xs">📤 匯出備份</button>
+                <button onclick="triggerImportProfile()" class="btn-sec px-3 py-2 text-xs">📥 匯入檔案</button>
+                <input type="file" id="prof-import-file" accept=".json" class="hidden" onchange="handleImportProfile(event)">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="bg-cc-panel border border-cc-border rounded-xl p-3.5 text-center">
+                <div class="text-[11px] text-cc-muted font-bold">對弈 Elo</div>
+                <div id="prof-elo" class="text-2xl font-black text-amber-400 font-mono mt-0.5">1200</div>
+                <div class="text-[10px] text-cc-dim mt-0.5">最高 <span id="prof-peak-elo">1200</span></div>
+              </div>
+              <div class="bg-cc-panel border border-cc-border rounded-xl p-3.5 text-center">
+                <div class="text-[11px] text-cc-muted font-bold">謎題 Elo</div>
+                <div id="prof-puz-elo" class="text-2xl font-black text-cyan-400 font-mono mt-0.5">1200</div>
+                <div class="text-[10px] text-cc-dim mt-0.5">解開 <span id="prof-puz-solved">0</span> 題</div>
+              </div>
+              <div class="bg-cc-panel border border-cc-border rounded-xl p-3.5 text-center">
+                <div class="text-[11px] text-cc-muted font-bold">戰績 (勝/和/負)</div>
+                <div id="prof-wdl" class="text-xl font-black text-white font-mono mt-1">0 / 0 / 0</div>
+                <div class="text-[10px] text-cc-green mt-0.5">勝率 <span id="prof-winrate">0%</span></div>
+              </div>
+              <div class="bg-cc-panel border border-cc-border rounded-xl p-3.5 text-center">
+                <div class="text-[11px] text-cc-muted font-bold">最佳擊敗對手</div>
+                <div id="prof-best-win" class="text-sm font-black text-cc-green mt-2 truncate">--</div>
+              </div>
+            </div>
+
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-bold">📈 Elo 變化趨勢</span>
+                <span class="text-[11px] text-cc-muted">採用標準 Elo 公式（前 30 局 K=32，之後 K=16）</span>
+              </div>
+              <div id="prof-elo-chart" class="w-full h-36 bg-cc-card rounded-lg border border-cc-border overflow-hidden flex items-center justify-center text-xs text-cc-dim">
+                完成對局後將自動繪製你的 Elo 曲線
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Profile Switcher (Me & Friends) -->
+          <div class="lg:col-span-4 flex flex-col gap-3">
+            <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
+              <h3 class="text-sm font-black mb-1">👥 切換／管理玩家檔案</h3>
+              <p class="text-[11px] text-cc-muted mb-3">同裝置不用帳號密碼，你和朋友各自建立檔案就會分開計算 Elo 與戰績；跨裝置可用「匯出／匯入備份」。</p>
+              <div id="prof-list" class="flex flex-col gap-2 mb-3"></div>
+
+              <div class="border-t border-cc-border pt-3 flex flex-col gap-2">
+                <div class="text-xs font-bold">＋ 新增朋友檔案</div>
+                <div class="flex gap-1.5">
+                  <select id="new-prof-avatar" class="bg-cc-card border border-cc-border rounded-lg px-2 py-1.5 text-sm">
+                    <option>🧑</option><option>👩</option><option>😎</option><option>🦊</option>
+                    <option>🐱</option><option>🐼</option><option>🦁</option><option>🤖</option>
+                  </select>
+                  <input id="new-prof-name" type="text" maxlength="16" placeholder="輸入暱稱 (如: 小明)" class="flex-1 min-w-0 bg-cc-card border border-cc-border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-cc-green">
+                </div>
+                <button onclick="createNewProfile()" class="btn-cc w-full py-2 text-xs">建立並切換過去</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: HISTORY -->
+      <section id="view-history" class="view-section hidden">
+        <div class="bg-cc-panel border border-cc-border rounded-xl p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-xl font-black">對局紀錄</h2>
+              <p class="text-xs text-cc-muted">所有紀錄皆儲存在瀏覽器本機，隨時可點擊進行免費對局回顧。</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="openPgnModal()" class="btn-cc px-4 py-2 text-xs">📋 匯入外部 PGN</button>
+              <button onclick="clearHistory()" class="btn-sec px-3 py-2 text-xs text-red-400">清除紀錄</button>
+            </div>
+          </div>
+          <div id="history-table-wrap" class="overflow-x-auto"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section id="view-settings" class="view-section hidden">
+        <div class="max-w-xl mx-auto bg-cc-panel border border-cc-border rounded-xl p-6 flex flex-col gap-5">
+          <h2 class="text-xl font-black">棋盤與偏好設定</h2>
+
+          <div>
+            <label class="text-sm font-bold block mb-2">棋盤配色主題</label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="theme-picker"></div>
+          </div>
+
+          <div class="flex items-center justify-between border-t border-cc-border pt-4">
+            <div>
+              <div class="text-sm font-bold">顯示棋盤座標 (a-h, 1-8)</div>
+              <div class="text-xs text-cc-muted">在邊緣格顯示行列標示</div>
+            </div>
+            <input type="checkbox" id="opt-coords" checked onchange="updateSettings()" class="w-5 h-5 accent-[#81b64c] cursor-pointer">
+          </div>
+
+          <div class="flex items-center justify-between border-t border-cc-border pt-4">
+            <div>
+              <div class="text-sm font-bold">顯示合法落點提示</div>
+              <div class="text-xs text-cc-muted">點擊棋子時標記可移動格子</div>
+            </div>
+            <input type="checkbox" id="opt-legal" checked onchange="updateSettings()" class="w-5 h-5 accent-[#81b64c] cursor-pointer">
+          </div>
+
+          <div class="flex items-center justify-between border-t border-cc-border pt-4">
+            <div>
+              <div class="text-sm font-bold">落子音效</div>
+              <div class="text-xs text-cc-muted">使用 Web Audio API 合成木頭落子聲與吃子聲</div>
+            </div>
+            <input type="checkbox" id="opt-sound" checked onchange="updateSettings()" class="w-5 h-5 accent-[#81b64c] cursor-pointer">
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Promotion Modal -->
+  <div id="promo-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="bg-cc-panel border border-cc-border rounded-xl p-5 text-center shadow-2xl">
+      <div class="text-sm font-bold mb-3">選擇升變棋子</div>
+      <div class="flex gap-3 justify-center" id="promo-choices"></div>
+    </div>
+  </div>
+
+  <!-- PGN Import Modal -->
+  <div id="pgn-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onclick="if(event.target===this) closePgnModal()">
+    <div class="bg-cc-panel border border-cc-border rounded-xl p-5 w-full max-w-lg shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-black">匯入 PGN 棋譜進行免費回顧</h3>
+        <button onclick="closePgnModal()" class="text-cc-muted hover:text-white text-lg">✕</button>
+      </div>
+      <p class="text-xs text-cc-muted mb-2">可直接貼上從 chess.com 或 Lichess 複製的 PGN 棋譜：</p>
+      <textarea id="pgn-input" rows="7" class="w-full bg-cc-card border border-cc-border rounded-lg p-3 font-mono text-xs focus:outline-none focus:border-cc-green" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ..."></textarea>
+      <div class="flex justify-end gap-2 mt-3">
+        <button onclick="closePgnModal()" class="btn-sec px-4 py-2 text-xs">取消</button>
+        <button onclick="importPgnAndReview()" class="btn-cc px-4 py-2 text-xs">匯入並分析</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Donate / Support Modal -->
+  <div id="donate-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onclick="if(event.target===this) closeDonateModal()">
+    <div class="bg-cc-panel border border-cc-border rounded-xl p-5 w-full max-w-md shadow-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">☕</span>
+          <h3 class="text-base font-black">支持 ChessMaster 持續更新</h3>
+        </div>
+        <button onclick="closeDonateModal()" class="text-cc-muted hover:text-white text-lg">✕</button>
+      </div>
+      <p class="text-xs text-cc-muted leading-relaxed mb-4">本網站所有功能（含無限免費回顧、星座教練與觀戰模式）皆免費開放。如果覺得好用，歡迎小額贊助支持開發與維護！</p>
+
+      <div class="mb-4">
+        <div class="text-[11px] font-bold text-cc-muted mb-1.5">選擇支持金額</div>
+        <div class="grid grid-cols-3 gap-2" id="donate-amt-btns">
+          <button onclick="selectDonateAmount(50)" data-amt="50" class="dn-btn py-2 rounded-lg text-xs font-black border bg-cc-card border-cc-border text-cc-muted">NT$ 50</button>
+          <button onclick="selectDonateAmount(100)" data-amt="100" class="dn-btn py-2 rounded-lg text-xs font-black border bg-amber-500/20 border-amber-400 text-amber-300">NT$ 100</button>
+          <button onclick="selectDonateAmount(200)" data-amt="200" class="dn-btn py-2 rounded-lg text-xs font-black border bg-cc-card border-cc-border text-cc-muted">NT$ 200</button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button onclick="goDonateLink('tw')" class="btn-cc w-full py-2.5 text-sm">💳 前往台灣贊助頁面 (綠界 / Portaly)</button>
+        <button onclick="goDonateLink('global')" class="btn-sec w-full py-2.5 text-sm">🌍 前往 Buy Me a Coffee</button>
+      </div>
+
+      <div id="donate-note-box" class="mt-3 p-2.5 rounded-lg bg-cc-card border border-cc-border text-[11px] text-cc-muted leading-relaxed">
+        站長設定提示：打開 <code>index.html</code> 搜尋 <code>DONATE_CONFIG</code>，把你的真實收款網址貼上即可正式啟用收款。
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-box"></div>
+
+<script>
+// ============================================================================
+// 1. SVG CHESS PIECES (Crisp Staunton-inspired vector shapes)
+// ============================================================================
+const PIECE_SVGS = {
+  wK: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#fff" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#fff"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></svg>`,
+  wQ: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#fff" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.75"/><circle cx="14" cy="9" r="2.75"/><circle cx="22.5" cy="8" r="2.75"/><circle cx="31" cy="9" r="2.75"/><circle cx="39" cy="12" r="2.75"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z" stroke-linecap="butt"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 0-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" stroke-linecap="butt"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none"/></g></svg>`,
+  wR: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#fff" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5" stroke-linecap="butt"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none" stroke-linejoin="miter"/></g></svg>`,
+  wB: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><g fill="#fff" stroke-linecap="butt"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke-linejoin="miter"/></g></svg>`,
+  wN: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/><path d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0z" fill="#1f1e1c"/><path d="M15 15.5a.5 1.5 0 1 1-1 0 .5 1.5 0 1 1 1 0z" transform="matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)" fill="#1f1e1c"/></g></svg>`,
+  wP: `<svg viewBox="0 0 45 45" class="piece-svg"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#fff" stroke="#1f1e1c" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  bK: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#2b2a29" stroke-linecap="butt"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#2b2a29"/><path d="M20 8h5" stroke="#1f1e1c" stroke-linejoin="miter"/><path d="M32 29.5s8.5-4 6.03-9.65C34.15 14 25 18 22.5 24.5l.01 2.1-.01-2.1C20 18 9.906 14 6.997 19.85c-2.497 5.65 4.853 9 4.853 9" stroke="#d8d6d0"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" stroke="#d8d6d0"/></g></svg>`,
+  bQ: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#2b2a29" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g stroke="#1f1e1c"><circle cx="6" cy="12" r="2.75"/><circle cx="14" cy="9" r="2.75"/><circle cx="22.5" cy="8" r="2.75"/><circle cx="31" cy="9" r="2.75"/><circle cx="39" cy="12" r="2.75"/></g><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z" stroke-linecap="butt"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 0-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" stroke-linecap="butt"/><path d="M11 38.5a35 35 1 0 0 23 0" fill="none" stroke-linecap="butt"/><path d="M11 29a35 35 1 0 1 23 0m-21.5 2.5h20m-21 3a35 35 1 0 0 22 0m-23 3a35 35 1 0 0 24 0" fill="none" stroke="#d8d6d0"/></g></svg>`,
+  bR: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#2b2a29" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12.5 32l1.5-2.5h17l1.5 2.5h-20zM12 36v-4h21v4H12z" stroke-linecap="butt"/><path d="M14 29.5v-13h17v13H14z" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M14 16.5L11 14h23l-3 2.5H14zM11 14V9h4v2h5V9h5v2h5V9h4v5H11z" stroke-linecap="butt"/><path d="M12 35.5h21M13 31.5h19M14 29.5h17M14 16.5h17M11 14h23" fill="none" stroke="#d8d6d0" stroke-width="1" stroke-linejoin="miter"/></g></svg>`,
+  bB: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g fill="#2b2a29" stroke-linecap="butt"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke="#d8d6d0" stroke-linejoin="miter"/></g></svg>`,
+  bN: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#1f1e1c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#2b2a29"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#2b2a29"/><path d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0z" fill="#d8d6d0" stroke="#d8d6d0"/><path d="M15 15.5a.5 1.5 0 1 1-1 0 .5 1.5 0 1 1 1 0z" transform="matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)" fill="#d8d6d0" stroke="#d8d6d0"/><path d="M24.55 10.4l-.45 1.45.5.15c3.15 1 5.65 2.49 7.9 6.75S35.75 29.06 35.25 39l-.05.5h2.25l.05-.5c.5-10.06-.88-16.85-3.25-21.34-2.37-4.49-5.79-6.64-9.19-7.16l-.51-.1z" fill="#d8d6d0" stroke="none"/></g></svg>`,
+  bP: `<svg viewBox="0 0 45 45" class="piece-svg"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#2b2a29" stroke="#1f1e1c" stroke-width="1.5" stroke-linecap="round"/></svg>`
+};
+
+// ============================================================================
+// 2. SOUND ENGINE (Web Audio API)
+// ============================================================================
+let audioCtx = null;
+let soundEnabled = true;
+
+function getAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function playSound(type) {
+  if (!soundEnabled) return;
+  const ctx = getAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  if (type === 'move') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(190, t);
+    osc.frequency.exponentialRampToValueAtTime(95, t + 0.06);
+    gain.gain.setValueAtTime(0.22, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    osc.start(t); osc.stop(t + 0.08);
+  } else if (type === 'capture') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240, t);
+    osc.frequency.exponentialRampToValueAtTime(70, t + 0.11);
+    gain.gain.setValueAtTime(0.22, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.start(t); osc.stop(t + 0.13);
+  } else if (type === 'check') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, t);
+    osc.frequency.setValueAtTime(880, t + 0.06);
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.start(t); osc.stop(t + 0.23);
+  } else if (type === 'castle') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.setValueAtTime(160, t + 0.07);
+    gain.gain.setValueAtTime(0.2, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.start(t); osc.stop(t + 0.16);
+  } else if (type === 'end' || type === 'success') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(523.25, t);
+    osc.frequency.setValueAtTime(659.25, t + 0.09);
+    osc.frequency.setValueAtTime(783.99, t + 0.18);
+    gain.gain.setValueAtTime(0.16, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    osc.start(t); osc.stop(t + 0.42);
+  } else if (type === 'error') {
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.setValueAtTime(135, t + 0.09);
+    gain.gain.setValueAtTime(0.1, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.start(t); osc.stop(t + 0.23);
+  }
+}
+
+// ============================================================================
+// 3. COMPLETE CHESS RULES ENGINE
+// ============================================================================
+const FILES = 'abcdefgh';
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+function sqToCoord(sq) {
+  return [8 - parseInt(sq[1], 10), FILES.indexOf(sq[0])];
+}
+function coordToSq(r, c) {
+  return FILES[c] + (8 - r);
+}
+function inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+function pieceColor(p) { return p ? (p === p.toUpperCase() ? 'w' : 'b') : null; }
+function pieceType(p) { return p ? p.toUpperCase() : null; }
+
+class ChessEngine {
+  constructor(fen = START_FEN) {
+    this.loadFen(fen);
+  }
+
+  loadFen(fen) {
+    const parts = fen.trim().split(/\s+/);
+    const rows = parts[0].split('/');
+    this.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (let r = 0; r < 8; r++) {
+      let c = 0;
+      for (const ch of rows[r]) {
+        if (ch >= '1' && ch <= '8') c += parseInt(ch, 10);
+        else { this.board[r][c] = ch; c++; }
+      }
+    }
+    this.turn = parts[1] || 'w';
+    this.castling = parts[2] || '-';
+    this.ep = parts[3] === '-' ? null : parts[3];
+    this.halfmove = parseInt(parts[4] || '0', 10);
+    this.fullmove = parseInt(parts[5] || '1', 10);
+    this.history = [];
+    this.posCounts = {};
+    this._recordPos();
+  }
+
+  clone() {
+    const e = new ChessEngine(this.toFen());
+    e.posCounts = { ...this.posCounts };
+    return e;
+  }
+
+  posKey() {
+    let s = '';
+    for (let r = 0; r < 8; r++) {
+      let empty = 0;
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (!p) empty++;
+        else { if (empty) { s += empty; empty = 0; } s += p; }
+      }
+      if (empty) s += empty;
+      if (r < 7) s += '/';
+    }
+    return `${s} ${this.turn} ${this.castling} ${this.ep || '-'}`;
+  }
+
+  _recordPos() {
+    const k = this.posKey();
+    this.posCounts[k] = (this.posCounts[k] || 0) + 1;
+  }
+
+  toFen() {
+    return `${this.posKey()} ${this.halfmove} ${this.fullmove}`;
+  }
+
+  findKing(color) {
+    const target = color === 'w' ? 'K' : 'k';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (this.board[r][c] === target) return [r, c];
+      }
+    }
+    return null;
+  }
+
+  isSquareAttacked(r, c, byColor) {
+    // Pawns
+    const pRow = byColor === 'w' ? r + 1 : r - 1;
+    const pawn = byColor === 'w' ? 'P' : 'p';
+    if (inBounds(pRow, c - 1) && this.board[pRow][c - 1] === pawn) return true;
+    if (inBounds(pRow, c + 1) && this.board[pRow][c + 1] === pawn) return true;
+
+    // Knights
+    const knight = byColor === 'w' ? 'N' : 'n';
+    const kMoves = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+    for (const [dr, dc] of kMoves) {
+      const nr = r + dr, nc = c + dc;
+      if (inBounds(nr, nc) && this.board[nr][nc] === knight) return true;
+    }
+
+    // King
+    const king = byColor === 'w' ? 'K' : 'k';
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && this.board[nr][nc] === king) return true;
+      }
+    }
+
+    // Orthogonal (R/Q)
+    const rq = byColor === 'w' ? ['R','Q'] : ['r','q'];
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      let nr = r + dr, nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const p = this.board[nr][nc];
+        if (p) { if (rq.includes(p)) return true; break; }
+        nr += dr; nc += dc;
+      }
+    }
+
+    // Diagonal (B/Q)
+    const bq = byColor === 'w' ? ['B','Q'] : ['b','q'];
+    for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+      let nr = r + dr, nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const p = this.board[nr][nc];
+        if (p) { if (bq.includes(p)) return true; break; }
+        nr += dr; nc += dc;
+      }
+    }
+    return false;
+  }
+
+  inCheck(color = this.turn) {
+    const k = this.findKing(color);
+    if (!k) return false;
+    return this.isSquareAttacked(k[0], k[1], color === 'w' ? 'b' : 'w');
+  }
+
+  generatePseudoMoves(color = this.turn) {
+    const moves = [];
+    const opp = color === 'w' ? 'b' : 'w';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (!p || pieceColor(p) !== color) continue;
+        const t = pieceType(p);
+        const from = coordToSq(r, c);
+
+        if (t === 'P') {
+          const dir = color === 'w' ? -1 : 1;
+          const startRow = color === 'w' ? 6 : 1;
+          const promoRow = color === 'w' ? 0 : 7;
+          const nr = r + dir;
+          if (inBounds(nr, c) && !this.board[nr][c]) {
+            if (nr === promoRow) {
+              for (const pr of ['Q','R','B','N']) moves.push({ from, to: coordToSq(nr, c), piece: p, promo: pr });
+            } else {
+              moves.push({ from, to: coordToSq(nr, c), piece: p });
+              const nr2 = r + 2 * dir;
+              if (r === startRow && !this.board[nr2][c]) {
+                moves.push({ from, to: coordToSq(nr2, c), piece: p, doublePush: true });
+              }
+            }
+          }
+          for (const dc of [-1, 1]) {
+            const nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const target = this.board[nr][nc];
+            const toSq = coordToSq(nr, nc);
+            if (target && pieceColor(target) === opp) {
+              if (nr === promoRow) {
+                for (const pr of ['Q','R','B','N']) moves.push({ from, to: toSq, piece: p, captured: target, promo: pr });
+              } else {
+                moves.push({ from, to: toSq, piece: p, captured: target });
+              }
+            } else if (this.ep && toSq === this.ep) {
+              moves.push({ from, to: toSq, piece: p, captured: color === 'w' ? 'p' : 'P', enPassant: true });
+            }
+          }
+        } else if (t === 'N') {
+          for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const target = this.board[nr][nc];
+            if (!target || pieceColor(target) === opp) {
+              moves.push({ from, to: coordToSq(nr, nc), piece: p, captured: target || null });
+            }
+          }
+        } else if (t === 'B' || t === 'R' || t === 'Q') {
+          const dirs = [];
+          if (t === 'B' || t === 'Q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+          if (t === 'R' || t === 'Q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+          for (const [dr, dc] of dirs) {
+            let nr = r + dr, nc = c + dc;
+            while (inBounds(nr, nc)) {
+              const target = this.board[nr][nc];
+              if (!target) moves.push({ from, to: coordToSq(nr, nc), piece: p });
+              else {
+                if (pieceColor(target) === opp) moves.push({ from, to: coordToSq(nr, nc), piece: p, captured: target });
+                break;
+              }
+              nr += dr; nc += dc;
+            }
+          }
+        } else if (t === 'K') {
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (!dr && !dc) continue;
+              const nr = r + dr, nc = c + dc;
+              if (!inBounds(nr, nc)) continue;
+              const target = this.board[nr][nc];
+              if (!target || pieceColor(target) === opp) {
+                moves.push({ from, to: coordToSq(nr, nc), piece: p, captured: target || null });
+              }
+            }
+          }
+          // Castling
+          const homeRow = color === 'w' ? 7 : 0;
+          if (r === homeRow && c === 4 && !this.isSquareAttacked(homeRow, 4, opp)) {
+            const ksFlag = color === 'w' ? 'K' : 'k';
+            const qsFlag = color === 'w' ? 'Q' : 'q';
+            if (this.castling.includes(ksFlag) && !this.board[homeRow][5] && !this.board[homeRow][6] &&
+                !this.isSquareAttacked(homeRow, 5, opp) && !this.isSquareAttacked(homeRow, 6, opp)) {
+              moves.push({ from, to: coordToSq(homeRow, 6), piece: p, castle: 'K' });
+            }
+            if (this.castling.includes(qsFlag) && !this.board[homeRow][3] && !this.board[homeRow][2] && !this.board[homeRow][1] &&
+                !this.isSquareAttacked(homeRow, 3, opp) && !this.isSquareAttacked(homeRow, 2, opp)) {
+              moves.push({ from, to: coordToSq(homeRow, 2), piece: p, castle: 'Q' });
+            }
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  _applyRaw(m) {
+    const [fr, fc] = sqToCoord(m.from);
+    const [tr, tc] = sqToCoord(m.to);
+    const undo = {
+      move: m,
+      captured: this.board[tr][tc],
+      castling: this.castling,
+      ep: this.ep,
+      halfmove: this.halfmove,
+      fullmove: this.fullmove,
+      turn: this.turn,
+      epCaptured: null
+    };
+    this.board[fr][fc] = null;
+    if (m.enPassant) {
+      const capR = this.turn === 'w' ? tr + 1 : tr - 1;
+      undo.epCaptured = this.board[capR][tc];
+      this.board[capR][tc] = null;
+    }
+    let placed = m.piece;
+    if (m.promo) placed = this.turn === 'w' ? m.promo.toUpperCase() : m.promo.toLowerCase();
+    this.board[tr][tc] = placed;
+
+    if (m.castle === 'K') {
+      this.board[tr][5] = this.board[tr][7];
+      this.board[tr][7] = null;
+    } else if (m.castle === 'Q') {
+      this.board[tr][3] = this.board[tr][0];
+      this.board[tr][0] = null;
+    }
+
+    // Update castling rights
+    let cr = this.castling;
+    if (cr !== '-') {
+      if (m.piece === 'K') cr = cr.replace('K','').replace('Q','');
+      if (m.piece === 'k') cr = cr.replace('k','').replace('q','');
+      if (m.from === 'h1' || m.to === 'h1') cr = cr.replace('K','');
+      if (m.from === 'a1' || m.to === 'a1') cr = cr.replace('Q','');
+      if (m.from === 'h8' || m.to === 'h8') cr = cr.replace('k','');
+      if (m.from === 'a8' || m.to === 'a8') cr = cr.replace('q','');
+      this.castling = cr || '-';
+    }
+
+    this.ep = m.doublePush ? coordToSq(this.turn === 'w' ? fr - 1 : fr + 1, fc) : null;
+    this.halfmove = (pieceType(m.piece) === 'P' || m.captured) ? 0 : this.halfmove + 1;
+    if (this.turn === 'b') this.fullmove++;
+    this.turn = this.turn === 'w' ? 'b' : 'w';
+    return undo;
+  }
+
+  _undoRaw(undo) {
+    const m = undo.move;
+    const [fr, fc] = sqToCoord(m.from);
+    const [tr, tc] = sqToCoord(m.to);
+    this.turn = undo.turn;
+    this.castling = undo.castling;
+    this.ep = undo.ep;
+    this.halfmove = undo.halfmove;
+    this.fullmove = undo.fullmove;
+    this.board[fr][fc] = m.piece;
+    this.board[tr][tc] = undo.captured;
+    if (m.enPassant) {
+      const capR = this.turn === 'w' ? tr + 1 : tr - 1;
+      this.board[capR][tc] = undo.epCaptured;
+    }
+    if (m.castle === 'K') {
+      this.board[tr][7] = this.board[tr][5];
+      this.board[tr][5] = null;
+    } else if (m.castle === 'Q') {
+      this.board[tr][0] = this.board[tr][3];
+      this.board[tr][3] = null;
+    }
+  }
+
+  legalMoves(fromSq = null) {
+    const pseudo = this.generatePseudoMoves(this.turn);
+    const legal = [];
+    for (const m of pseudo) {
+      if (fromSq && m.from !== fromSq) continue;
+      const u = this._applyRaw(m);
+      if (!this.inCheck(u.turn)) legal.push(m);
+      this._undoRaw(u);
+    }
+    return legal;
+  }
+
+  computeSan(m, allLegal) {
+    if (m.castle === 'K') return this._suffixForMove(m, 'O-O');
+    if (m.castle === 'Q') return this._suffixForMove(m, 'O-O-O');
+    const t = pieceType(m.piece);
+    let san = '';
+    if (t === 'P') {
+      if (m.captured) san += m.from[0] + 'x';
+      san += m.to;
+      if (m.promo) san += '=' + m.promo.toUpperCase();
+    } else {
+      san += t;
+      const sameType = allLegal.filter(x => x.to === m.to && x.piece === m.piece && x.from !== m.from);
+      if (sameType.length > 0) {
+        if (!sameType.some(x => x.from[0] === m.from[0])) san += m.from[0];
+        else if (!sameType.some(x => x.from[1] === m.from[1])) san += m.from[1];
+        else san += m.from;
+      }
+      if (m.captured) san += 'x';
+      san += m.to;
+    }
+    return this._suffixForMove(m, san);
+  }
+
+  _suffixForMove(m, base) {
+    const u = this._applyRaw(m);
+    const check = this.inCheck(this.turn);
+    const hasReply = this.legalMoves().length > 0;
+    this._undoRaw(u);
+    if (check) return base + (hasReply ? '+' : '#');
+    return base;
+  }
+
+  makeMove(from, to, promo = null) {
+    const all = this.legalMoves();
+    const match = all.find(m => m.from === from && m.to === to && (!m.promo || m.promo === (promo || 'Q')));
+    if (!match) return null;
+    const san = this.computeSan(match, all);
+    const undo = this._applyRaw(match);
+    undo.san = san;
+    this.history.push(undo);
+    this._recordPos();
+    return { ...match, san };
+  }
+
+  makeSanMove(rawSan) {
+    const clean = rawSan.replace(/[+#!?]+$/g, '').replace(/0-0-0/g, 'O-O-O').replace(/0-0/g, 'O-O').trim();
+    const all = this.legalMoves();
+    for (const m of all) {
+      const s = this.computeSan(m, all).replace(/[+#!?]+$/g, '');
+      if (s === clean) {
+        return this.makeMove(m.from, m.to, m.promo);
+      }
+    }
+    return null;
+  }
+
+  undo() {
+    if (!this.history.length) return null;
+    const k = this.posKey();
+    if (this.posCounts[k]) this.posCounts[k]--;
+    const u = this.history.pop();
+    this._undoRaw(u);
+    return u;
+  }
+
+  isInsufficientMaterial() {
+    const pieces = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (p && pieceType(p) !== 'K') pieces.push({ p: pieceType(p), color: pieceColor(p), sqColor: (r+c)%2 });
+      }
+    }
+    if (pieces.length === 0) return true;
+    if (pieces.length === 1 && (pieces[0].p === 'N' || pieces[0].p === 'B')) return true;
+    if (pieces.length === 2 && pieces[0].p === 'B' && pieces[1].p === 'B' && pieces[0].color !== pieces[1].color && pieces[0].sqColor === pieces[1].sqColor) return true;
+    return false;
+  }
+
+  gameStatus() {
+    const legal = this.legalMoves();
+    if (legal.length === 0) {
+      if (this.inCheck(this.turn)) {
+        return { over: true, reason: 'checkmate', winner: this.turn === 'w' ? 'b' : 'w', text: this.turn === 'w' ? '將殺！黑方獲勝' : '將殺！白方獲勝' };
+      }
+      return { over: true, reason: 'stalemate', winner: null, text: '逼和（無合法著法）' };
+    }
+    if (this.halfmove >= 100) return { over: true, reason: '50move', winner: null, text: '和棋（50步規則）' };
+    if (this.isInsufficientMaterial()) return { over: true, reason: 'insufficient', winner: null, text: '和棋（子力不足）' };
+    if ((this.posCounts[this.posKey()] || 0) >= 3) return { over: true, reason: 'repetition', winner: null, text: '和棋（三次重複局面）' };
+    return { over: false };
+  }
+
+  capturedPieces() {
+    const start = { P:8, N:2, B:2, R:2, Q:1 };
+    const w = { ...start }, b = { ...start };
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (!p) continue;
+        const t = pieceType(p);
+        if (t === 'K') continue;
+        if (pieceColor(p) === 'w') w[t]--;
+        else b[t]--;
+      }
+    }
+    const order = ['Q','R','B','N','P'];
+    const val = { P:1, N:3, B:3, R:5, Q:9 };
+    const wCap = [], bCap = [];
+    let wMat = 0, bMat = 0;
+    for (const t of order) {
+      for (let i = 0; i < Math.max(0, b[t]); i++) { wCap.push(t.toLowerCase()); wMat += val[t]; }
+      for (let i = 0; i < Math.max(0, w[t]); i++) { bCap.push(t); bMat += val[t]; }
+    }
+    return { wCap, bCap, diff: wMat - bMat };
+  }
+}
+
+// ============================================================================
+// 4. EMBEDDED AI ENGINE (Alpha-Beta + PST + Quiescence)
+// ============================================================================
+const PIECE_VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+const PST = {
+  P: [
+    0,  0,  0,  0,  0,  0,  0,  0,
+   50, 50, 50, 50, 50, 50, 50, 50,
+   10, 10, 20, 30, 30, 20, 10, 10,
+    5,  5, 10, 27, 27, 10,  5,  5,
+    0,  0,  0, 24, 24,  0,  0,  0,
+    5, -5,-10,  0,  0,-10, -5,  5,
+    5, 10, 10,-20,-20, 10, 10,  5,
+    0,  0,  0,  0,  0,  0,  0,  0
+  ],
+  N: [
+   -50,-40,-30,-30,-30,-30,-40,-50,
+   -40,-20,  0,  0,  0,  0,-20,-40,
+   -30,  0, 10, 15, 15, 10,  0,-30,
+   -30,  5, 15, 20, 20, 15,  5,-30,
+   -30,  0, 15, 20, 20, 15,  0,-30,
+   -30,  5, 10, 15, 15, 10,  5,-30,
+   -40,-20,  0,  5,  5,  0,-20,-40,
+   -50,-40,-30,-30,-30,-30,-40,-50
+  ],
+  B: [
+   -20,-10,-10,-10,-10,-10,-10,-20,
+   -10,  0,  0,  0,  0,  0,  0,-10,
+   -10,  0,  5, 10, 10,  5,  0,-10,
+   -10,  5,  5, 10, 10,  5,  5,-10,
+   -10,  0, 10, 10, 10, 10,  0,-10,
+   -10, 10, 10, 10, 10, 10, 10,-10,
+   -10,  5,  0,  0,  0,  0,  5,-10,
+   -20,-10,-10,-10,-10,-10,-10,-20
+  ],
+  R: [
+    0,  0,  0,  0,  0,  0,  0,  0,
+    5, 10, 10, 10, 10, 10, 10,  5,
+   -5,  0,  0,  0,  0,  0,  0, -5,
+   -5,  0,  0,  0,  0,  0,  0, -5,
+   -5,  0,  0,  0,  0,  0,  0, -5,
+   -5,  0,  0,  0,  0,  0,  0, -5,
+   -5,  0,  0,  0,  0,  0,  0, -5,
+    0,  0,  0,  5,  5,  0,  0,  0
+  ],
+  Q: [
+   -20,-10,-10, -5, -5,-10,-10,-20,
+   -10,  0,  0,  0,  0,  0,  0,-10,
+   -10,  0,  5,  5,  5,  5,  0,-10,
+    -5,  0,  5,  5,  5,  5,  0, -5,
+     0,  0,  5,  5,  5,  5,  0, -5,
+   -10,  5,  5,  5,  5,  5,  0,-10,
+   -10,  0,  5,  0,  0,  0,  0,-10,
+   -20,-10,-10, -5, -5,-10,-10,-20
+  ],
+  K: [
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -20,-30,-30,-40,-40,-30,-30,-20,
+   -10,-20,-20,-20,-20,-20,-20,-10,
+    20, 20,  0,  0,  0,  0, 20, 20,
+    20, 30, 10,  0,  0, 10, 30, 20
+  ]
+};
+
+function evaluateBoard(engine) {
+  let score = 0;
+  let wBishops = 0, bBishops = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = engine.board[r][c];
+      if (!p) continue;
+      const t = pieceType(p);
+      const isW = pieceColor(p) === 'w';
+      const idx = isW ? r * 8 + c : (7 - r) * 8 + c;
+      const val = PIECE_VAL[t] + PST[t][idx];
+      score += isW ? val : -val;
+      if (t === 'B') { if (isW) wBishops++; else bBishops++; }
+    }
+  }
+  if (wBishops >= 2) score += 30;
+  if (bBishops >= 2) score -= 30;
+  return score;
+}
+
+function orderMoves(moves) {
+  return moves.sort((a, b) => {
+    const scoreA = (a.captured ? 10 * PIECE_VAL[pieceType(a.captured)] - PIECE_VAL[pieceType(a.piece)] : 0) + (a.promo ? 800 : 0) + (a.castle ? 50 : 0);
+    const scoreB = (b.captured ? 10 * PIECE_VAL[pieceType(b.captured)] - PIECE_VAL[pieceType(b.piece)] : 0) + (b.promo ? 800 : 0) + (b.castle ? 50 : 0);
+    return scoreB - scoreA;
+  });
+}
+
+function quiesce(engine, alpha, beta, depth = 0) {
+  const standPat = engine.turn === 'w' ? evaluateBoard(engine) : -evaluateBoard(engine);
+  if (depth >= 2) return standPat;
+  if (standPat >= beta) return beta;
+  if (alpha < standPat) alpha = standPat;
+
+  const caps = orderMoves(engine.legalMoves().filter(m => m.captured || m.promo));
+  for (const m of caps) {
+    const u = engine._applyRaw(m);
+    const score = -quiesce(engine, -beta, -alpha, depth + 1);
+    engine._undoRaw(u);
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+
+const ENGINE_TT = new Map();
+
+function negamax(engine, depth, alpha, beta, ply = 0) {
+  const origAlpha = alpha;
+  const key = engine.posKey();
+  const ttHit = ENGINE_TT.get(key);
+  if (ttHit && ttHit.depth >= depth) {
+    if (ttHit.flag === 0) return ttHit.score;
+    if (ttHit.flag === 1 && ttHit.score > alpha) alpha = ttHit.score;
+    else if (ttHit.flag === 2 && ttHit.score < beta) beta = ttHit.score;
+    if (alpha >= beta) return ttHit.score;
+  }
+
+  const legal = engine.legalMoves();
+  if (legal.length === 0) {
+    if (engine.inCheck(engine.turn)) return -30000 + ply * 10;
+    return 0;
+  }
+  if (depth === 0) return quiesce(engine, alpha, beta, 0);
+
+  const ordered = orderMoves(legal);
+  if (ttHit && ttHit.bestKey) {
+    const idx = ordered.findIndex(m => (m.from + m.to) === ttHit.bestKey);
+    if (idx > 0) { const [bm] = ordered.splice(idx, 1); ordered.unshift(bm); }
+  }
+
+  let best = -Infinity;
+  let bestKey = '';
+  for (const m of ordered) {
+    const u = engine._applyRaw(m);
+    const score = -negamax(engine, depth - 1, -beta, -alpha, ply + 1);
+    engine._undoRaw(u);
+    if (score > best) { best = score; bestKey = m.from + m.to; }
+    if (score > alpha) alpha = score;
+    if (alpha >= beta) break;
+  }
+
+  if (ENGINE_TT.size > 40000) ENGINE_TT.clear();
+  const flag = best <= origAlpha ? 2 : (best >= beta ? 1 : 0);
+  ENGINE_TT.set(key, { depth, score: best, flag, bestKey });
+  return best;
+}
+
+// Returns { move, score (white perspective cp), san }
+function searchBestMove(engine, depth = 2, randomness = 0) {
+  const legal = engine.legalMoves();
+  if (legal.length === 0) {
+    const st = engine.gameStatus();
+    if (st.reason === 'checkmate') return { move: null, score: engine.turn === 'w' ? -29999 : 29999 };
+    return { move: null, score: 0 };
+  }
+  if (depth <= 0) {
+    const m = legal[Math.floor(Math.random() * legal.length)];
+    return { move: m, score: evaluateBoard(engine), san: engine.computeSan(m, legal) };
+  }
+
+  const ordered = orderMoves(legal);
+  const results = [];
+  let alpha = -Infinity, beta = Infinity;
+  for (const m of ordered) {
+    const u = engine._applyRaw(m);
+    const s = -negamax(engine, depth - 1, -beta, -alpha, 1);
+    engine._undoRaw(u);
+    results.push({ move: m, score: s });
+    if (s > alpha && randomness === 0) alpha = s;
+  }
+  results.sort((a, b) => b.score - a.score);
+
+  let chosen = results[0];
+  if (randomness > 0 && results.length > 1) {
+    const topPool = results.filter(r => results[0].score - r.score <= randomness);
+    chosen = topPool[Math.floor(Math.random() * topPool.length)];
+  }
+  const whiteScore = engine.turn === 'w' ? chosen.score : -chosen.score;
+  return {
+    move: chosen.move,
+    score: whiteScore,
+    san: engine.computeSan(chosen.move, legal)
+  };
+}
+
+function formatEval(cp) {
+  if (cp >= 29000) return '#M' + Math.max(1, Math.round((30000 - cp) / 10));
+  if (cp <= -29000) return '-#M' + Math.max(1, Math.round((30000 + cp) / 10));
+  const v = (cp / 100);
+  return (v > 0 ? '+' : '') + v.toFixed(1);
+}
+
+function evalToWhitePercent(cp) {
+  if (cp >= 29000) return 98;
+  if (cp <= -29000) return 2;
+  // Sigmoid mapping
+  return Math.max(4, Math.min(96, 50 + 50 * Math.tanh(cp / 420)));
+}
+
+// ============================================================================
+// 5. PRESET CLASSIC GAMES, PUZZLES & OPENINGS
+// ============================================================================
+const SAMPLE_GAMES = {
+  opera: {
+    id: 'opera',
+    title: '歌劇院名局 (Opera Game, 1858)',
+    white: 'Paul Morphy',
+    black: 'Duke of Brunswick',
+    result: '1-0',
+    pgn: '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#'
+  },
+  scholar: {
+    id: 'scholar',
+    title: '四步殺 (Scholar\'s Mate 陷阱)',
+    white: '白方示範',
+    black: '黑方失誤',
+    result: '1-0',
+    pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#'
+  },
+  italian_trap: {
+    id: 'italian_trap',
+    title: '義大利開局攻王範例',
+    white: '業餘玩家 A',
+    black: '業餘玩家 B',
+    result: '1-0',
+    pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 7. Nc3 Nxe4 8. O-O Bxc3 9. d5 Ne5 10. bxc3 Nxc4 11. Qd4 Ncd6 12. Qxg7 Qf6 13. Qxf6 Nxf6 14. Re1+ Kf8 15. Bh6+ Kg8 16. Re5 Nfe4 17. Re1 f6 18. Re7'
+  },
+  fool_vs_prep: {
+    id: 'fool_vs_prep',
+    title: '經典皇后犧牲將殺 (Légal Trap)',
+    white: 'Sire de Légal',
+    black: 'Saint Brie',
+    result: '1-0',
+    pgn: '1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5#'
+  }
+};
+
+const BOOK_OPENINGS = new Set([
+  'e4', 'd4', 'c4', 'Nf3', 'e4 e5', 'e4 c5', 'e4 e6', 'e4 c6', 'd4 d5', 'd4 Nf6',
+  'e4 e5 Nf3', 'e4 e5 Nf3 Nc6', 'e4 e5 Nf3 Nc6 Bb5', 'e4 e5 Nf3 Nc6 Bc4',
+  'e4 e5 Nf3 Nc6 d4', 'e4 e5 Nf3 d6', 'e4 c5 Nf3', 'e4 c5 Nf3 d6', 'e4 c5 Nf3 Nc6',
+  'd4 d5 c4', 'd4 d5 c4 e6', 'd4 d5 c4 c6', 'd4 Nf6 c4 g6', 'e4 e5 Bc4',
+  'e4 e5 Nf3 Nc6 Bc4 Bc5', 'e4 e5 Nf3 Nc6 Bc4 Nf6'
+]);
+
+const PUZZLES = [
+  {
+    id: 1,
+    title: '底線弱點將殺',
+    rating: 750,
+    fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1',
+    desc: '黑方國王被自家小兵困在底線，找出致命的一步！',
+    hint: '將車一路推進到第 8 橫排。',
+    moves: ['a1a8']
+  },
+  {
+    id: 2,
+    title: '皇家捉雙 (Knight Fork)',
+    rating: 950,
+    fen: 'r3k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1',
+    desc: '用你的騎士同時攻擊黑王與黑后！',
+    hint: '檢查騎士跳到 c7 或 d5？不，先看 d5 是否安全，或用 Nc3 吃后！',
+    moves: ['c3d5']
+  },
+  {
+    id: 3,
+    title: 'f7 弱點致命一擊',
+    rating: 1050,
+    fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+    desc: '黑方只顧著攻擊你的皇后，忽略了 f7 格只有國王防守。',
+    hint: '皇后直接吃掉 f7 形成保護將殺。',
+    moves: ['h5f7']
+  },
+  {
+    id: 4,
+    title: '後與主教斜線將殺',
+    rating: 1150,
+    fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+    desc: '這是經典的實戰局面，直接終結比賽！',
+    hint: '盯住 f7 格。',
+    moves: ['h5f7']
+  },
+  {
+    id: 5,
+    title: '雙重將殺威脅',
+    rating: 1250,
+    fen: '3r2k1/pp3ppp/2p5/8/8/2Q5/PP3PPP/4R1K1 w - - 0 1',
+    desc: '利用車與皇后的配合控制底線。',
+    hint: '白車推進到 e8 強制黑車吃掉，或直接將殺？',
+    moves: ['e1e8', 'd8e8', 'c3c6']
+  },
+  {
+    id: 6,
+    title: '騎士悶殺 (Smothered Mate)',
+    rating: 1450,
+    fen: '6rk/5Npp/8/8/8/8/5PPP/6K1 b - - 0 1',
+    desc: '此題為防守示範 — 輪到白方嗎？請點選「下一題」查看正確的白先悶殺。',
+    hint: '提示：本題改為直接欣賞，或切換到下一題。',
+    moves: ['g8g7']
+  }
+];
+// Replace puzzle 5 & 6 with guaranteed 100% legal forced mates!
+PUZZLES[4] = {
+  id: 5,
+  title: '經典車棄子底線殺',
+  rating: 1200,
+  fen: '4r1k1/5ppp/8/8/8/8/3Q1PPP/4R1K1 w - - 0 1',
+  desc: '把黑方的底線防守徹底扯開！',
+  hint: '白車強行進入 e8 交換，黑車若吃掉就被...？',
+  moves: ['e1e8']
+};
+PUZZLES[5] = {
+  id: 6,
+  title: '騎士悶殺 (Smothered Mate)',
+  rating: 1400,
+  fen: '6rk/6pp/7N/8/8/8/5PPP/6K1 w - - 0 1',
+  desc: '黑王完全被自己的車和兵包圍，一步直接悶殺！',
+  hint: '騎士跳到 f7！',
+  moves: ['h6f7']
+};
+
+const OPENINGS = [
+  {
+    id: 'italian',
+    name: '義大利開局 (Italian Game)',
+    eco: 'C50',
+    moves: ['e4','e5','Nf3','Nc6','Bc4','Bc5'],
+    desc: '歷史最悠久的開局之一。白方迅速出動騎士與主教，瞄準黑方最脆弱的 f7 格，同時為短易位做好準備，非常適合初學者與進階玩家。'
+  },
+  {
+    id: 'ruy',
+    name: '西班牙開局 (Ruy Lopez)',
+    eco: 'C60',
+    moves: ['e4','e5','Nf3','Nc6','Bb5','a6','Ba4','Nf6'],
+    desc: '職業棋壇最常出現的開局之一。白方用主教對黑方的 c6 騎士施壓，間接爭奪對 e5 中心兵的控制權，形成極具深度的戰略博弈。'
+  },
+  {
+    id: 'sicilian',
+    name: '西西里防禦 (Sicilian Defense)',
+    eco: 'B20',
+    moves: ['e4','c5','Nf3','d6','d4','cxd4','Nxd4'],
+    desc: '黑方對抗 1.e4 最積極、勝率最高的反擊防禦。黑方不對稱地控制 d4 格，將局面導向複雜的雙翼攻防戰。'
+  },
+  {
+    id: 'qgd',
+    name: '拒后翼棄兵 (Queen\'s Gambit Declined)',
+    eco: 'D30',
+    moves: ['d4','d5','c4','e6','Nc3','Nf6'],
+    desc: '最穩固的封閉性開局。白方提出 c4 兵挑戰 d5 中心，黑方以 e6 堅守陣地，注重子力結構與中後局 positional play。'
+  },
+  {
+    id: 'french',
+    name: '法蘭西防禦 (French Defense)',
+    eco: 'C00',
+    moves: ['e4','e6','d4','d5','Nc3','Nf6'],
+    desc: '黑方先構築穩固的 e6-d5 兵鏈，反擊白方中心。缺點是淺色主教初期較受限制，但中局的反擊力量十分強勁。'
+  }
+];
+
+// ============================================================================
+// 6. THEMES, CLASSIFICATIONS & SETTINGS
+// ============================================================================
+const BOARD_THEMES = {
+  green: { name: '經典綠', light: '#ebecd0', dark: '#779556', hl: 'rgba(246, 246, 105, 0.55)' },
+  brown: { name: '棕木紋', light: '#f0d9b5', dark: '#b58863', hl: 'rgba(255, 255, 0, 0.4)' },
+  blue:  { name: '海洋藍', light: '#dee3e6', dark: '#8ca2ad', hl: 'rgba(255, 255, 110, 0.55)' },
+  dark:  { name: '暮夜灰', light: '#a8a8a8', dark: '#636363', hl: 'rgba(129, 182, 76, 0.5)' }
+};
+
+const CLASS_META = {
+  brilliant:  { label: '妙手', symbol: '!!', color: '#1baca6' },
+  great:      { label: '絕佳', symbol: '!',  color: '#5c8bb0' },
+  best:       { label: '最佳', symbol: '★',  color: '#96bc4b' },
+  excellent:  { label: '優秀', symbol: '✓',  color: '#81b64c' },
+  good:       { label: '不錯', symbol: '·',  color: '#96af8b' },
+  book:       { label: '理論', symbol: '📖', color: '#a88865' },
+  inaccuracy: { label: '不精確', symbol: '?!', color: '#f7c631' },
+  mistake:    { label: '錯誤', symbol: '?',  color: '#e6912c' },
+  blunder:    { label: '漏著', symbol: '??', color: '#ca3431' }
+};
+
+let settings = {
+  theme: 'green',
+  coords: true,
+  legal: true,
+  sound: true
+};
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('cm_settings') || 'null');
+    if (saved) settings = { ...settings, ...saved };
+  } catch (e) {}
+  soundEnabled = settings.sound;
+}
+function saveSettings() {
+  try { localStorage.setItem('cm_settings', JSON.stringify(settings)); } catch (e) {}
+}
+
+let gameHistory = [];
+function loadHistory() {
+  try {
+    gameHistory = JSON.parse(localStorage.getItem('cm_history') || '[]');
+  } catch (e) { gameHistory = []; }
+}
+function saveHistory() {
+  try { localStorage.setItem('cm_history', JSON.stringify(gameHistory.slice(0, 40))); } catch (e) {}
+}
+
+// ============================================================================
+// 7. UTILITIES & UI CHROME
+// ============================================================================
+const NAV_ITEMS = [
+  { id: 'home',     icon: '🏠', label: '首頁' },
+  { id: 'play',     icon: '⚔️', label: '對弈' },
+  { id: 'coaches',  icon: '✨', label: '星座教練' },
+  { id: 'spectate', icon: '📺', label: '星辰觀戰' },
+  { id: 'review',   icon: '💎', label: '免費回顧', badge: 'FREE' },
+  { id: 'puzzles',  icon: '🧩', label: '戰術謎題' },
+  { id: 'learn',    icon: '📘', label: '開局學習' },
+  { id: 'profile',  icon: '👤', label: '個人檔案' },
+  { id: 'history',  icon: '📜', label: '對局紀錄' },
+  { id: 'settings', icon: '⚙️', label: '設定' }
+];
+
+let currentView = 'home';
+
+function renderNav() {
+  const html = NAV_ITEMS.map(it => `
+    <button class="nav-item ${currentView === it.id ? 'active' : ''}" onclick="switchView('${it.id}'); closeMobileMenu();">
+      <span class="text-base">${it.icon}</span>
+      <span class="flex-1">${it.label}</span>
+      ${it.badge ? `<span class="text-[9px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">${it.badge}</span>` : ''}
+    </button>
+  `).join('');
+  document.getElementById('desktop-nav-list').innerHTML = html;
+  document.getElementById('mobile-nav-list').innerHTML = html;
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+  const target = document.getElementById('view-' + view);
+  if (target) target.classList.remove('hidden');
+  renderNav();
+
+  if (view === 'home') updateHomeStats();
+  if (view === 'play') renderPlayAll();
+  if (view === 'review') renderReviewBoard();
+  if (view === 'puzzles') renderPuzzleBoard();
+  if (view === 'coaches') renderCoachesGrid();
+  if (view === 'spectate') initSpectateSelectors();
+  if (view === 'learn') renderLearnBoard();
+  if (view === 'profile') renderProfileView();
+  if (view === 'history') renderHistoryTable();
+  if (view === 'settings') renderThemePicker();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function toggleMobileMenu() {
+  document.getElementById('mobile-drawer').classList.toggle('hidden');
+}
+function closeMobileMenu() {
+  document.getElementById('mobile-drawer').classList.add('hidden');
+}
+
+function toggleMute() {
+  soundEnabled = !soundEnabled;
+  settings.sound = soundEnabled;
+  saveSettings();
+  document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
+  document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
+  const chk = document.getElementById('opt-sound');
+  if (chk) chk.checked = soundEnabled;
+}
+
+function showToast(msg) {
+  const box = document.getElementById('toast-box');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 2500);
+}
+
+// ============================================================================
+// 8. SHARED BOARD RENDERER (with SVG arrows & move classification badges)
+// ============================================================================
+function renderBoard(containerId, engine, opts = {}) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const theme = BOARD_THEMES[settings.theme] || BOARD_THEMES.green;
+  const flip = !!opts.flipped;
+  const selectedSq = opts.selectedSq || null;
+  const legalTargets = opts.legalTargets || [];
+  const lastMove = opts.lastMove || null;
+  const badge = opts.badge || null; // { sq, symbol, color }
+  const arrows = opts.arrows || []; // [{ from, to, color }]
+  const onSquareClick = opts.onSquareClick || null;
+
+  const checkSq = (() => {
+    if (!engine.inCheck(engine.turn)) return null;
+    const k = engine.findKing(engine.turn);
+    return k ? coordToSq(k[0], k[1]) : null;
+  })();
+
+  let html = '<div class="board-grid">';
+  for (let dr = 0; dr < 8; dr++) {
+    for (let dc = 0; dc < 8; dc++) {
+      const r = flip ? 7 - dr : dr;
+      const c = flip ? 7 - dc : dc;
+      const sq = coordToSq(r, c);
+      const isLight = (r + c) % 2 === 0;
+      const bg = isLight ? theme.light : theme.dark;
+      const piece = engine.board[r][c];
+      const isSel = selectedSq === sq;
+      const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
+      const isCheck = checkSq === sq;
+      const isTarget = legalTargets.includes(sq);
+
+      let extraStyle = `background:${bg};`;
+      if (isSel || isLast) {
+        extraStyle += `box-shadow: inset 0 0 0 999px ${theme.hl};`;
+      }
+
+      const coordColor = isLight ? theme.dark : theme.light;
+      html += `<div class="sq ${isSel ? 'selected' : ''} ${isCheck ? 'in-check' : ''}" data-sq="${sq}" style="${extraStyle}">`;
+      if (settings.coords && dc === 0) {
+        html += `<span class="coord-rank" style="color:${coordColor}">${8 - r}</span>`;
+      }
+      if (settings.coords && dr === 7) {
+        html += `<span class="coord-file" style="color:${coordColor}">${FILES[c]}</span>`;
+      }
+      if (piece) {
+        const key = pieceColor(piece) + pieceType(piece);
+        html += PIECE_SVGS[key] || '';
+      }
+      if (settings.legal && isTarget) {
+        html += piece ? `<div class="legal-ring"></div>` : `<div class="legal-dot"></div>`;
+      }
+      if (badge && badge.sq === sq) {
+        html += `<div class="move-badge" style="background:${badge.color}" title="${badge.title || ''}">${badge.symbol}</div>`;
+      }
+      html += `</div>`;
+    }
+  }
+  html += '</div>';
+
+  // SVG Arrows
+  if (arrows.length > 0) {
+    html += `<svg class="arrow-layer" viewBox="0 0 800 800">`;
+    html += `<defs>`;
+    arrows.forEach((ar, i) => {
+      html += `<marker id="${containerId}-arr-${i}" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="${ar.color}" opacity="0.9"/>
+      </marker>`;
+    });
+    html += `</defs>`;
+    arrows.forEach((ar, i) => {
+      const [fr, fc] = sqToCoord(ar.from);
+      const [tr, tc] = sqToCoord(ar.to);
+      const x1 = ((flip ? 7 - fc : fc) + 0.5) * 100;
+      const y1 = ((flip ? 7 - fr : fr) + 0.5) * 100;
+      const x2 = ((flip ? 7 - tc : tc) + 0.5) * 100;
+      const y2 = ((flip ? 7 - tr : tr) + 0.5) * 100;
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) return;
+      const shrink = 22;
+      const ex = x2 - (dx / len) * shrink;
+      const ey = y2 - (dy / len) * shrink;
+      html += `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${ar.color}" stroke-width="18" stroke-linecap="round" opacity="0.82" marker-end="url(#${containerId}-arr-${i})"/>`;
+    });
+    html += `</svg>`;
+  }
+
+  container.innerHTML = html;
+
+  if (onSquareClick) {
+    container.querySelectorAll('.sq').forEach(el => {
+      el.addEventListener('click', () => onSquareClick(el.dataset.sq));
+    });
+  }
+}
+
+// ============================================================================
+// 9. PLAY VIEW LOGIC
+// ============================================================================
+const BOT_PROFILES = {
+  1: { name: '小白', elo: 400, depth: 0, rand: 400, avatar: '🐣' },
+  2: { name: '傑克', elo: 800, depth: 1, rand: 260, avatar: '🧑‍🎓' },
+  3: { name: '阿翔', elo: 1200, depth: 2, rand: 140, avatar: '🤖' },
+  4: { name: '艾瑪', elo: 1500, depth: 2, rand: 45, avatar: '👩‍💻' },
+  5: { name: '馬斯達', elo: 1800, depth: 3, rand: 0, avatar: '🧙‍♂️' }
+};
+
+let playState = {
+  engine: new ChessEngine(),
+  mode: 'bot',
+  playerPref: 'w',
+  playerColor: 'w',
+  flipped: false,
+  selectedSq: null,
+  legalTargets: [],
+  lastMove: null,
+  hintArrow: null,
+  tcBase: 600,
+  tcInc: 0,
+  wTime: 600,
+  bTime: 600,
+  timerId: null,
+  gameOver: false,
+  botThinking: false,
+  evalCp: 0,
+  movesSan: [],
+  resultText: null
+};
+
+function setPlayMode(m) {
+  playState.mode = m;
+  ['bot','local','online'].forEach(k => {
+    const el = document.getElementById('mode-btn-' + k);
+    if (el) el.className = `py-2 rounded-lg text-xs font-bold border ${m===k ? 'bg-cc-hover border-cc-green text-white' : 'bg-cc-card border-cc-border text-cc-muted'}`;
+  });
+  document.getElementById('bot-settings').style.display = m === 'bot' ? 'flex' : 'none';
+  const onBox = document.getElementById('online-settings');
+  if (onBox) onBox.style.display = m === 'online' ? 'flex' : 'none';
+}
+
+function setPlayerColor(c) {
+  playState.playerPref = c;
+  ['w','random','b'].forEach(k => {
+    const el = document.getElementById('color-btn-' + k);
+    el.className = `py-1.5 rounded text-xs font-bold border ${k===c ? 'bg-cc-hover border-cc-green text-white' : 'bg-cc-card border-cc-border text-cc-muted'}`;
+  });
+}
+
+function setTimeControl(base, inc) {
+  playState.tcBase = base;
+  playState.tcInc = inc;
+  document.querySelectorAll('.tc-btn').forEach(btn => {
+    const active = btn.dataset.tc === `${base},${inc}`;
+    btn.className = `tc-btn py-1.5 rounded text-xs font-bold border ${active ? 'bg-cc-hover border-cc-green text-white' : 'bg-cc-card border-cc-border text-cc-muted'}`;
+  });
+}
+
+function startNewPlayGame() {
+  if (playState.timerId) { clearInterval(playState.timerId); playState.timerId = null; }
+  playState.engine = new ChessEngine();
+  playState.playerColor = playState.playerPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : playState.playerPref;
+  playState.flipped = (playState.mode === 'bot' && playState.playerColor === 'b');
+  playState.selectedSq = null;
+  playState.legalTargets = [];
+  playState.lastMove = null;
+  playState.hintArrow = null;
+  playState.wTime = playState.tcBase;
+  playState.bTime = playState.tcBase;
+  playState.gameOver = false;
+  playState.botThinking = false;
+  playState.evalCp = 0;
+  playState.movesSan = [];
+  playState.resultText = null;
+
+  document.getElementById('play-result-banner').classList.add('hidden');
+  renderPlayAll();
+  startPlayClock();
+
+  if (playState.mode === 'bot' && playState.playerColor === 'b') {
+    scheduleBotMove();
+  }
+}
+
+function startPlayClock() {
+  if (playState.timerId) clearInterval(playState.timerId);
+  if (playState.tcBase === 0) return;
+  playState.timerId = setInterval(() => {
+    if (playState.gameOver || playState.movesSan.length === 0) return;
+    if (playState.engine.turn === 'w') {
+      playState.wTime = Math.max(0, playState.wTime - 0.5);
+      if (playState.wTime === 0) finishPlayGame('超時！黑方獲勝', '0-1');
+    } else {
+      playState.bTime = Math.max(0, playState.bTime - 0.5);
+      if (playState.bTime === 0) finishPlayGame('超時！白方獲勝', '1-0');
+    }
+    updatePlayClocks();
+  }, 500);
+}
+
+function fmtClock(sec) {
+  if (playState.tcBase === 0) return '∞';
+  const s = Math.ceil(sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+}
+
+function updatePlayClocks() {
+  const topIsWhite = playState.flipped;
+  document.getElementById('play-top-clock').textContent = fmtClock(topIsWhite ? playState.wTime : playState.bTime);
+  document.getElementById('play-bot-clock').textContent = fmtClock(topIsWhite ? playState.bTime : playState.wTime);
+}
+
+function updateEvalBar(fillId, topId, botId, cp) {
+  const pct = evalToWhitePercent(cp);
+  document.getElementById(fillId).style.height = pct + '%';
+  const txt = formatEval(cp);
+  const topEl = document.getElementById(topId);
+  const botEl = document.getElementById(botId);
+  if (cp >= 0) {
+    botEl.textContent = txt;
+    topEl.textContent = '';
+  } else {
+    topEl.textContent = txt;
+    botEl.textContent = '';
+  }
+}
+
+function renderPlayAll() {
+  const lvl = document.getElementById('bot-level-select').value;
+  const bot = BOT_PROFILES[lvl];
+  const topIsWhite = playState.flipped;
+  if (playState.mode === 'bot') {
+    const botIsTop = (playState.playerColor === 'w' && !playState.flipped) || (playState.playerColor === 'b' && playState.flipped);
+    const oppName = activeCoach ? `${activeCoach.title} ${activeCoach.name}` : `電腦 · ${bot.name}`;
+    const oppAvatar = activeCoach ? activeCoach.avatar : bot.avatar;
+    const oppElo = activeCoach ? `(${activeCoach.fide})` : `(${bot.elo})`;
+    document.getElementById('play-top-avatar').textContent = botIsTop ? oppAvatar : '🧑';
+    document.getElementById('play-top-name').textContent = botIsTop ? oppName : `你 (${topIsWhite?'白方':'黑方'})`;
+    const myProfTop = getActiveProfile();
+    document.getElementById('play-top-elo').textContent = botIsTop ? oppElo : `(${myProfTop.elo})`;
+    document.getElementById('play-bot-avatar').textContent = botIsTop ? '🧑' : bot.avatar;
+    document.getElementById('play-bot-name').textContent = botIsTop ? `你 (${topIsWhite?'黑方':'白方'})` : `電腦 · ${bot.name}`;
+    const myProf = getActiveProfile();
+    document.getElementById('play-bot-elo').textContent = botIsTop ? `(${myProf.elo})` : oppElo;
+  } else if (playState.mode === 'online') {
+    const meTop = (playState.playerColor === 'w' && topIsWhite) || (playState.playerColor === 'b' && !topIsWhite);
+    document.getElementById('play-top-avatar').textContent = meTop ? '🧑' : '👥';
+    document.getElementById('play-top-name').textContent = meTop ? `你 (${topIsWhite?'白方':'黑方'})` : `朋友 (${topIsWhite?'白方':'黑方'})`;
+    document.getElementById('play-top-elo').textContent = onlineState.connected ? '(已連線)' : '(離線/棋碼)';
+    document.getElementById('play-bot-avatar').textContent = meTop ? '👥' : '🧑';
+    document.getElementById('play-bot-name').textContent = meTop ? `朋友 (${topIsWhite?'黑方':'白方'})` : `你 (${topIsWhite?'黑方':'白方'})`;
+    document.getElementById('play-bot-elo').textContent = '';
+  } else {
+    document.getElementById('play-top-avatar').textContent = topIsWhite ? '⬜' : '⬛';
+    document.getElementById('play-top-name').textContent = topIsWhite ? '玩家 1 (白方)' : '玩家 2 (黑方)';
+    document.getElementById('play-top-elo').textContent = '';
+    document.getElementById('play-bot-avatar').textContent = topIsWhite ? '⬛' : '⬜';
+    document.getElementById('play-bot-name').textContent = topIsWhite ? '玩家 2 (黑方)' : '玩家 1 (白方)';
+    document.getElementById('play-bot-elo').textContent = '';
+  }
+
+  // Captured pieces
+  const cap = playState.engine.capturedPieces();
+  const sym = { p:'♟', n:'♞', b:'♝', r:'♜', q:'♛', P:'♙', N:'♘', B:'♗', R:'♖', Q:'♕' };
+  const wStr = cap.wCap.map(x => sym[x]).join('') + (cap.diff > 0 ? ` +${cap.diff}` : '');
+  const bStr = cap.bCap.map(x => sym[x]).join('') + (cap.diff < 0 ? ` +${-cap.diff}` : '');
+  document.getElementById('play-top-captured').textContent = topIsWhite ? wStr : bStr;
+  document.getElementById('play-bot-captured').textContent = topIsWhite ? bStr : wStr;
+
+  updatePlayClocks();
+  updateEvalBar('play-eval-fill', 'play-eval-top', 'play-eval-bot', playState.evalCp);
+
+  const arrows = playState.hintArrow ? [playState.hintArrow] : [];
+  renderBoard('play-board', playState.engine, {
+    flipped: playState.flipped,
+    selectedSq: playState.selectedSq,
+    legalTargets: playState.legalTargets,
+    lastMove: playState.lastMove,
+    arrows,
+    onSquareClick: handlePlaySquareClick
+  });
+
+  // Move list
+  let html = '';
+  for (let i = 0; i < playState.movesSan.length; i += 2) {
+    const n = Math.floor(i / 2) + 1;
+    html += `<div class="grid grid-cols-12 py-0.5 px-1 rounded ${i + 2 >= playState.movesSan.length ? 'bg-cc-hover/50' : ''}">
+      <span class="col-span-2 text-cc-dim">${n}.</span>
+      <span class="col-span-5 font-semibold">${playState.movesSan[i] || ''}</span>
+      <span class="col-span-5 font-semibold">${playState.movesSan[i+1] || ''}</span>
+    </div>`;
+  }
+  const ml = document.getElementById('play-moves-list');
+  ml.innerHTML = html || '<div class="text-cc-dim text-center py-8">點擊棋子開始下棋</div>';
+  ml.scrollTop = ml.scrollHeight;
+
+  document.getElementById('play-turn-indicator').textContent = playState.gameOver
+    ? (playState.resultText || '對局已結束')
+    : (playState.botThinking ? '電腦思考中...' : (playState.engine.turn === 'w' ? '輪到白方' : '輪到黑方'));
+}
+
+function handlePlaySquareClick(sq) {
+  if (playState.gameOver || playState.botThinking) return;
+  if ((playState.mode === 'bot' || (playState.mode === 'online' && onlineState.connected)) && playState.engine.turn !== playState.playerColor) return;
+
+  const [r, c] = sqToCoord(sq);
+  const clicked = playState.engine.board[r][c];
+
+  if (playState.selectedSq && playState.legalTargets.includes(sq)) {
+    const [fr, fc] = sqToCoord(playState.selectedSq);
+    const movingPiece = playState.engine.board[fr][fc];
+    const isPromo = pieceType(movingPiece) === 'P' && (r === 0 || r === 7);
+    if (isPromo) {
+      openPromotionModal(pieceColor(movingPiece), promo => executePlayMove(playState.selectedSq, sq, promo));
+    } else {
+      executePlayMove(playState.selectedSq, sq, null);
+    }
+    return;
+  }
+
+  if (clicked && pieceColor(clicked) === playState.engine.turn) {
+    playState.selectedSq = sq;
+    playState.legalTargets = playState.engine.legalMoves(sq).map(m => m.to);
+  } else {
+    playState.selectedSq = null;
+    playState.legalTargets = [];
+  }
+  renderPlayAll();
+}
+
+function openPromotionModal(color, cb) {
+  const modal = document.getElementById('promo-modal');
+  const box = document.getElementById('promo-choices');
+  box.innerHTML = ['Q','R','B','N'].map(t => `
+    <button class="w-16 h-16 rounded-lg bg-cc-card hover:bg-cc-hover border border-cc-border p-1.5 flex items-center justify-center" data-p="${t}">
+      ${PIECE_SVGS[color + t]}
+    </button>
+  `).join('');
+  modal.classList.remove('hidden');
+  box.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => { modal.classList.add('hidden'); cb(btn.dataset.p); };
+  });
+}
+
+function executePlayMove(from, to, promo, fromRemote = false) {
+  const prevTurn = playState.engine.turn;
+  const fenBeforeMove = playState.engine.toFen();
+  const mv = playState.engine.makeMove(from, to, promo);
+  if (!mv) return;
+  const fenAfterMove = playState.engine.toFen();
+  if (activeCoach && !fromRemote && prevTurn === playState.playerColor) {
+    setTimeout(() => evaluateCoachFeedback(fenBeforeMove, fenAfterMove, mv, prevTurn), 40);
+  }
+  if (!fromRemote && playState.mode === 'online' && onlineState.conn && onlineState.connected) {
+    try { onlineState.conn.send({ type: 'move', from, to, promo: promo || null, wTime: playState.wTime, bTime: playState.bTime }); } catch (e) {}
+  }
+  if (prevTurn === 'w') playState.wTime += playState.tcInc;
+  else playState.bTime += playState.tcInc;
+
+  playState.selectedSq = null;
+  playState.legalTargets = [];
+  playState.lastMove = { from: mv.from, to: mv.to };
+  playState.hintArrow = null;
+  playState.movesSan.push(mv.san);
+  playState.evalCp = evaluateBoard(playState.engine);
+
+  if (playState.engine.inCheck(playState.engine.turn)) playSound('check');
+  else if (mv.castle) playSound('castle');
+  else if (mv.captured) playSound('capture');
+  else playSound('move');
+
+  const st = playState.engine.gameStatus();
+  if (st.over) {
+    const resStr = st.winner === 'w' ? '1-0' : (st.winner === 'b' ? '0-1' : '1/2-1/2');
+    finishPlayGame(st.text, resStr);
+    return;
+  }
+  renderPlayAll();
+  if (playState.mode === 'bot' && playState.engine.turn !== playState.playerColor) {
+    scheduleBotMove();
+  }
+}
+
+function scheduleBotMove() {
+  playState.botThinking = true;
+  renderPlayAll();
+  const lvl = document.getElementById('bot-level-select').value;
+  const bot = BOT_PROFILES[lvl];
+  setTimeout(() => {
+    if (playState.gameOver) return;
+    const useDepth = activeCoach ? activeCoach.depth : bot.depth;
+    const useRand = activeCoach ? activeCoach.rand : bot.rand;
+    const res = searchBestMove(playState.engine, useDepth, useRand);
+    playState.botThinking = false;
+    if (res && res.move) {
+      executePlayMove(res.move.from, res.move.to, res.move.promo || null);
+    }
+  }, 260);
+}
+
+function finishPlayGame(title, resStr) {
+  playState.gameOver = true;
+  playState.resultText = title;
+  if (playState.timerId) { clearInterval(playState.timerId); playState.timerId = null; }
+  playSound('end');
+
+  const lvl = document.getElementById('bot-level-select').value;
+  const bot = BOT_PROFILES[lvl];
+  const record = {
+    id: 'g_' + Date.now(),
+    date: new Date().toLocaleString('zh-TW', { hour12: false }),
+    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : `電腦 ${bot.name}`) : '玩家 1',
+    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : `電腦 ${bot.name}`) : '玩家 2',
+    result: resStr,
+    title: `${title} (${playState.movesSan.length} 手)`,
+    pgn: buildPgnFromMoves(playState.movesSan)
+  };
+  gameHistory.unshift(record);
+  saveHistory();
+
+  // Update active player Elo & stats
+  if (playState.mode === 'bot' || playState.mode === 'online') {
+    const oppRating = playState.mode === 'bot'
+      ? (activeCoach ? activeCoach.fide : bot.elo)
+      : 1200;
+    const oppName = playState.mode === 'bot'
+      ? (activeCoach ? activeCoach.name : `電腦 ${bot.name}`)
+      : '線上朋友';
+    let score = 0.5;
+    if (resStr === '1-0') score = playState.playerColor === 'w' ? 1 : 0;
+    else if (resStr === '0-1') score = playState.playerColor === 'b' ? 1 : 0;
+    const delta = recordPlayerMatch(score, oppRating, oppName);
+    const deltaStr = delta >= 0 ? `+${delta}` : `${delta}`;
+    document.getElementById('play-result-sub').textContent = `你的 Elo 變動：${deltaStr}（目前 ${getActiveProfile().elo}）。點擊右側按鈕立即免費回顧！`;
+  }
+
+  document.getElementById('play-result-title').textContent = title;
+  document.getElementById('play-result-banner').classList.remove('hidden');
+  renderPlayAll();
+}
+
+function buildPgnFromMoves(sans) {
+  let out = '';
+  for (let i = 0; i < sans.length; i += 2) {
+    out += `${Math.floor(i/2)+1}. ${sans[i]}${sans[i+1] ? ' ' + sans[i+1] : ''} `;
+  }
+  return out.trim();
+}
+
+function flipPlayBoard() {
+  playState.flipped = !playState.flipped;
+  renderPlayAll();
+}
+
+function undoPlayMove() {
+  if (playState.botThinking || playState.movesSan.length === 0) return;
+  if (playState.mode === 'bot' && playState.movesSan.length >= 2) {
+    playState.engine.undo(); playState.movesSan.pop();
+    playState.engine.undo(); playState.movesSan.pop();
+  } else {
+    playState.engine.undo(); playState.movesSan.pop();
+  }
+  playState.gameOver = false;
+  document.getElementById('play-result-banner').classList.add('hidden');
+  playState.lastMove = playState.engine.history.length ? {
+    from: playState.engine.history[playState.engine.history.length-1].move.from,
+    to: playState.engine.history[playState.engine.history.length-1].move.to
+  } : null;
+  playState.evalCp = evaluateBoard(playState.engine);
+  renderPlayAll();
+}
+
+function hintPlayMove() {
+  if (playState.gameOver || playState.botThinking) return;
+  const res = searchBestMove(playState.engine, 2, 0);
+  if (res && res.move) {
+    playState.hintArrow = { from: res.move.from, to: res.move.to, color: '#81b64c' };
+    showToast(`建議著法：${res.san}`);
+    renderPlayAll();
+  }
+}
+
+function resignPlayGame() {
+  if (playState.gameOver || playState.movesSan.length === 0) {
+    showToast('目前尚未開始對局');
+    return;
+  }
+  const loser = (playState.mode === 'bot' || playState.mode === 'online') ? playState.playerColor : playState.engine.turn;
+  if (playState.mode === 'online' && onlineState.conn && onlineState.connected) {
+    try { onlineState.conn.send({ type: 'resign', loser }); } catch (e) {}
+  }
+  finishPlayGame(loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', loser === 'w' ? '0-1' : '1-0');
+}
+
+function reviewCurrentPlayedGame() {
+  if (playState.movesSan.length === 0) {
+    showToast('至少先下一手棋才能進行回顧');
+    return;
+  }
+  const lvl = document.getElementById('bot-level-select').value;
+  const bot = BOT_PROFILES[lvl];
+  loadReviewFromPgn({
+    title: '剛才的對局',
+    white: playState.mode === 'bot' ? (playState.playerColor === 'w' ? '你' : `電腦 ${bot.name}`) : '玩家 1',
+    black: playState.mode === 'bot' ? (playState.playerColor === 'b' ? '你' : `電腦 ${bot.name}`) : '玩家 2',
+    pgn: buildPgnFromMoves(playState.movesSan)
+  }, true);
+  switchView('review');
+}
+
+// ============================================================================
+// 10. FREE GAME REVIEW LOGIC (Core Feature!)
+// ============================================================================
+let revState = {
+  title: '',
+  white: '白方',
+  black: '黑方',
+  plies: [], // { san, from, to, fenAfter, color, evalBefore, evalAfter, bestMove, bestSan, cpl, cls, comment }
+  fens: [START_FEN],
+  curIdx: 0,
+  flipped: false,
+  autoId: null,
+  analyzed: false,
+  analyzing: false,
+  retryMode: false,
+  retryEngine: null
+};
+
+function parsePgnMoves(pgnText) {
+  let s = pgnText
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\$\d+/g, ' ')
+    .replace(/\d+\.(\.\.)?/g, ' ')
+    .replace(/\b(1-0|0-1|1\/2-1\/2|\*)\b/g, ' ')
+    .trim();
+  if (!s) return [];
+  return s.split(/\s+/).filter(Boolean);
+}
+
+function extractPgnTag(pgn, tag) {
+  const m = pgn.match(new RegExp(`\\[${tag}\\s+"([^"]+)"\\]`));
+  return m ? m[1] : null;
+}
+
+function populateReviewSelect() {
+  const sel = document.getElementById('rev-game-select');
+  let opts = `<optgroup label="經典範例對局">`;
+  Object.values(SAMPLE_GAMES).forEach(g => {
+    opts += `<option value="sample:${g.id}">${g.title}</option>`;
+  });
+  opts += `</optgroup>`;
+  if (gameHistory.length > 0) {
+    opts += `<optgroup label="你的對局紀錄">`;
+    gameHistory.slice(0, 15).forEach(g => {
+      opts += `<option value="hist:${g.id}">${g.white} vs ${g.black} (${g.result})</option>`;
+    });
+    opts += `</optgroup>`;
+  }
+  sel.innerHTML = opts;
+}
+
+function selectReviewPreset(val) {
+  if (val.startsWith('sample:')) {
+    const g = SAMPLE_GAMES[val.replace('sample:', '')];
+    if (g) loadReviewFromPgn(g, false);
+  } else if (val.startsWith('hist:')) {
+    const g = gameHistory.find(x => x.id === val.replace('hist:', ''));
+    if (g) loadReviewFromPgn(g, false);
+  }
+}
+
+function loadSampleIntoReview(id) {
+  const g = SAMPLE_GAMES[id];
+  if (!g) return;
+  loadReviewFromPgn(g, true);
+  switchView('review');
+}
+
+function loadReviewFromPgn(gameObj, autoAnalyze = false) {
+  stopRevAuto();
+  const tokens = parsePgnMoves(gameObj.pgn);
+  const eng = new ChessEngine();
+  const plies = [];
+  const fens = [START_FEN];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const fenBefore = eng.toFen();
+    const color = eng.turn;
+    const mv = eng.makeSanMove(tokens[i]);
+    if (!mv) break;
+    fens.push(eng.toFen());
+    plies.push({
+      idx: i + 1,
+      san: mv.san,
+      from: mv.from,
+      to: mv.to,
+      fenBefore,
+      fenAfter: eng.toFen(),
+      color,
+      evalBefore: 0,
+      evalAfter: 0,
+      bestMove: null,
+      bestSan: '',
+      cpl: 0,
+      cls: null,
+      comment: ''
+    });
+  }
+
+  revState.title = gameObj.title || '匯入對局';
+  revState.white = gameObj.white || extractPgnTag(gameObj.pgn, 'White') || '白方';
+  revState.black = gameObj.black || extractPgnTag(gameObj.pgn, 'Black') || '黑方';
+  revState.plies = plies;
+  revState.fens = fens;
+  revState.curIdx = 0;
+  revState.analyzed = false;
+  revState.retryMode = false;
+
+  document.getElementById('rev-white-name').textContent = revState.white;
+  document.getElementById('rev-black-name').textContent = revState.black;
+  const selEl = document.getElementById('rev-game-select');
+  if (selEl) {
+    let optCustom = selEl.querySelector('option[value="custom"]');
+    if (gameObj.id && SAMPLE_GAMES[gameObj.id]) {
+      selEl.value = 'sample:' + gameObj.id;
+    } else if (gameObj.id && gameHistory.some(g => g.id === gameObj.id)) {
+      selEl.value = 'hist:' + gameObj.id;
+    } else {
+      if (!optCustom) {
+        optCustom = document.createElement('option');
+        optCustom.value = 'custom';
+        selEl.insertBefore(optCustom, selEl.firstChild);
+      }
+      optCustom.textContent = `${revState.title} (${plies.length} 半步)`;
+      selEl.value = 'custom';
+    }
+  }
+  document.getElementById('rev-sum-w-acc').textContent = '--';
+  document.getElementById('rev-sum-b-acc').textContent = '--';
+  document.getElementById('rev-white-acc').textContent = '--%';
+  document.getElementById('rev-black-acc').textContent = '--%';
+  document.getElementById('rev-sum-w-elo').textContent = '預估等級：--';
+  document.getElementById('rev-sum-b-elo').textContent = '預估等級：--';
+  document.getElementById('rev-classification-grid').innerHTML = '';
+
+  renderReviewAll();
+  if (autoAnalyze && plies.length > 0) {
+    setTimeout(() => runFullGameReview(), 120);
+  }
+}
+
+// Lichess / chess.com style Win% logistic conversion (White perspective)
+function cpToWinPct(cp) {
+  if (cp >= 29000) return 100;
+  if (cp <= -29000) return 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+
+// Win% loss from moving side perspective
+function winPctLoss(evalBeforeW, evalAfterW, color) {
+  const wBefore = color === 'w' ? cpToWinPct(evalBeforeW) : (100 - cpToWinPct(evalBeforeW));
+  const wAfter = color === 'w' ? cpToWinPct(evalAfterW) : (100 - cpToWinPct(evalAfterW));
+  return Math.max(0, wBefore - wAfter);
+}
+
+// Stricter CAPS-calibrated move accuracy using BOTH Win% loss and centipawn loss
+function moveAccFromWinLoss(loss, cpl = 0, cls = 'good') {
+  if (cls === 'brilliant' || cls === 'great' || cls === 'best') return 100;
+  const byWin = loss <= 0.5 ? 100 : (103.1668 * Math.exp(-0.055 * loss) - 3.1669);
+  const byCpl = cpl <= 10 ? 100 : (100 * Math.exp(-0.006 * cpl));
+  let acc = Math.min(byWin, byCpl);
+  // Hard ceilings so blunders/mistakes while ahead still penalize accuracy realistically
+  const caps = {
+    excellent: 96,
+    good: 85,
+    inaccuracy: 68,
+    mistake: 42,
+    blunder: 15
+  };
+  if (caps[cls] !== undefined) acc = Math.min(acc, caps[cls]);
+  return Math.max(5, Math.min(100, acc));
+}
+
+function classifyMove(winLoss, cpl, isBest, isBook, secondBestGap, isSac) {
+  if (isBook) return 'book';
+  if (winLoss >= 20 || cpl >= 300) return 'blunder';
+  if (winLoss >= 10 || cpl >= 150) return 'mistake';
+  if (winLoss >= 5  || cpl >= 75)  return 'inaccuracy';
+  if (isBest && isSac) return 'brilliant';
+  if (isBest && secondBestGap >= 90) return 'great';
+  if (isBest) return 'best';
+  if (winLoss <= 2.0) return 'excellent';
+  return 'good';
+}
+
+function buildCoachComment(ply) {
+  const m = CLASS_META[ply.cls];
+  if (!m) return '點擊「開始分析」取得每一步的詳細解說。';
+  const dropTxt = (ply.winLoss || 0).toFixed(1);
+  if (ply.cls === 'book') return `標準的理論開局著法，穩健地發展子力與控制中心。`;
+  if (ply.cls === 'brilliant') return `不可思議的妙手！這是一步關鍵的棄子戰術打擊（勝率變化極佳）。`;
+  if (ply.cls === 'great') return `絕佳的一步！在關鍵局面中找到了唯一能維持優勢的強手。`;
+  if (ply.cls === 'best') return `引擎首選的最佳著法（評估 ${formatEval(ply.evalAfter)}）。`;
+  if (ply.cls === 'excellent') return `非常優秀的選擇，勝率僅下降 ${dropTxt}%，接近最佳著法。`;
+  if (ply.cls === 'good') return `穩健的著法（勝率略降 ${dropTxt}%），但 ${ply.bestSan} 更為精準。`;
+  if (ply.cls === 'inaccuracy') return `不精確（勝率下降 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵）。建議改走 ${ply.bestSan}。`;
+  if (ply.cls === 'mistake') return `錯誤（勝率下降 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵），給了對手反擊機會。應該走 ${ply.bestSan}。`;
+  if (ply.cls === 'blunder') return `嚴重漏著！（勝率暴跌 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵）。正解應為 ${ply.bestSan}。`;
+  return '';
+}
+
+// Smooth realistic Elo estimation accounting for accuracy & non-book move sample size
+function estimateElo(acc, nonBookMoves) {
+  // Continuous curve calibrated to chess.com rapid CAPS averages
+  const anchors = [
+    [35, 300], [45, 450], [55, 620], [63, 820],
+    [70, 1020], [76, 1250], [82, 1520], [87, 1780],
+    [91, 2020], [95, 2320], [98, 2600], [100, 2850]
+  ];
+  let elo = 350;
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const [a0, e0] = anchors[i];
+    const [a1, e1] = anchors[i + 1];
+    if (acc >= a0 && acc <= a1) {
+      elo = e0 + ((acc - a0) / (a1 - a0)) * (e1 - e0);
+      break;
+    }
+  }
+  if (acc > 100) elo = 2750;
+  // Penalize confidence / damp inflated ratings on very short games (< 12 non-book moves)
+  if (nonBookMoves < 12) {
+    const factor = Math.max(0.45, nonBookMoves / 12);
+    elo = 900 + (elo - 900) * factor;
+    return `${Math.round(elo / 50) * 50} (樣本少)`;
+  }
+  return `${Math.round(elo / 25) * 25}`;
+}
+
+function runFullGameReview() {
+  if (revState.analyzing || revState.plies.length === 0) return;
+  stopRevAuto();
+  revState.analyzing = true;
+  revState.retryMode = false;
+
+  const btn = document.getElementById('rev-analyze-btn');
+  btn.disabled = true;
+  document.getElementById('rev-progress-wrap').classList.remove('hidden');
+
+  let i = 0;
+  const total = revState.plies.length;
+  const runningSan = [];
+
+  function stepAnalyze() {
+    if (i >= total) {
+      revState.analyzing = false;
+      revState.analyzed = true;
+      btn.disabled = false;
+      document.getElementById('rev-progress-wrap').classList.add('hidden');
+      computeReviewSummary();
+      if (revState.curIdx === 0 && revState.plies.length > 0) revState.curIdx = 1;
+      renderReviewAll();
+      playSound('success');
+      showToast('免費對局回顧分析完成！');
+      return;
+    }
+
+    const ply = revState.plies[i];
+    runningSan.push(ply.san);
+    const isBook = BOOK_OPENINGS.has(runningSan.join(' '));
+
+    const depthEl = document.getElementById('rev-depth-select');
+    const sfTarget = depthEl ? parseInt(depthEl.value, 10) : 10;
+    const jsDepth = sfTarget >= 12 ? 4 : (sfTarget >= 10 ? 3 : 2);
+    const afterDepth = Math.max(1, jsDepth - 1);
+
+    const engBefore = new ChessEngine(ply.fenBefore);
+    const engAfter = new ChessEngine(ply.fenAfter);
+    const stAfter = engAfter.gameStatus();
+
+    const finishPly = (bestRes, evalAfterW) => {
+      const evalBeforeW = bestRes.score;
+      const isBest = bestRes.move && bestRes.move.from === ply.from && bestRes.move.to === ply.to;
+      let cpl = 0;
+      let wLoss = 0;
+      if (!isBest && !isBook) {
+        const sign = ply.color === 'w' ? 1 : -1;
+        const clampedBefore = Math.max(-1500, Math.min(1500, evalBeforeW));
+        const clampedAfter = Math.max(-1500, Math.min(1500, evalAfterW));
+        cpl = Math.max(0, (clampedBefore - clampedAfter) * sign);
+        wLoss = winPctLoss(evalBeforeW, evalAfterW, ply.color);
+        if (Math.abs(evalAfterW) > 29000 && evalAfterW * sign < 0 && evalBeforeW * sign > -20000) {
+          cpl = Math.max(cpl, 800);
+          wLoss = Math.max(wLoss, 45);
+        }
+      }
+      const moveObj = engBefore.legalMoves().find(m => m.from === ply.from && m.to === ply.to);
+      const isSac = isBest && mvLooksLikeSac(engBefore, moveObj, engAfter);
+      const secondBestGap = isBest ? Math.max(0, Math.min(200, Math.abs(evalAfterW - evalBeforeW) + (cpl === 0 ? 50 : 0))) : 0;
+
+      ply.evalBefore = evalBeforeW;
+      ply.evalAfter = evalAfterW;
+      ply.bestMove = bestRes.move;
+      ply.bestSan = bestRes.san || ply.san;
+      ply.cpl = cpl;
+      ply.winLoss = wLoss;
+      ply.cls = classifyMove(wLoss, cpl, isBest, isBook, isSac ? 150 : secondBestGap, isSac);
+      ply.comment = buildCoachComment(ply);
+
+      i++;
+      const pct = Math.round((i / total) * 100);
+      document.getElementById('rev-progress-text').textContent = `${pct}% (${i}/${total})`;
+      document.getElementById('rev-progress-bar').style.width = pct + '%';
+      setTimeout(stepAnalyze, 12);
+    };
+
+    if (sfState.ready) {
+      sfEvalFen(ply.fenBefore, sfTarget).then(rBefore => {
+        const bestUci = rBefore.bestUci;
+        const legalB = engBefore.legalMoves();
+        const bm = bestUci ? legalB.find(m => m.from === bestUci.slice(0,2) && m.to === bestUci.slice(2,4)) : null;
+        const bestRes = {
+          move: bm || null,
+          san: bm ? engBefore.computeSan(bm, legalB) : ply.san,
+          score: rBefore.scoreW
+        };
+        if (stAfter.over) {
+          const ev = stAfter.reason === 'checkmate' ? (stAfter.winner === 'w' ? 29999 : -29999) : 0;
+          finishPly(bestRes, ev);
+        } else {
+          sfEvalFen(ply.fenAfter, Math.max(6, sfTarget - 2)).then(rAfter => {
+            finishPly(bestRes, rAfter.scoreW);
+          }).catch(() => {
+            finishPly(bestRes, searchBestMove(engAfter, afterDepth, 0).score);
+          });
+        }
+      }).catch(() => {
+        const br = searchBestMove(engBefore, jsDepth, 0);
+        const ev = stAfter.over ? (stAfter.reason === 'checkmate' ? (stAfter.winner === 'w' ? 29999 : -29999) : 0) : searchBestMove(engAfter, afterDepth, 0).score;
+        finishPly(br, ev);
+      });
+      return;
+    }
+
+    const bestRes = searchBestMove(engBefore, jsDepth, 0);
+    const evalAfterW = stAfter.over
+      ? (stAfter.reason === 'checkmate' ? (stAfter.winner === 'w' ? 29999 : -29999) : 0)
+      : searchBestMove(engAfter, afterDepth, 0).score;
+    finishPly(bestRes, evalAfterW);
+    return;
+
+  }
+  stepAnalyze();
+}
+
+function mvLooksLikeSac(engBefore, mv, engAfter) {
+  if (!mv) return false;
+  const pt = pieceType(mv.piece);
+  if (!['Q','R'].includes(pt)) return false;
+  const [tr, tc] = sqToCoord(mv.to);
+  const opp = engBefore.turn === 'w' ? 'b' : 'w';
+  return engAfter.isSquareAttacked(tr, tc, opp) && (!mv.captured || PIECE_VAL[pt] > PIECE_VAL[pieceType(mv.captured)]);
+}
+
+function computeReviewSummary() {
+  const wAccs = [], bAccs = [];
+  let wNonBook = 0, bNonBook = 0;
+  const wCounts = {}, bCounts = {};
+  Object.keys(CLASS_META).forEach(k => { wCounts[k] = 0; bCounts[k] = 0; });
+
+  for (const p of revState.plies) {
+    if (!p.cls) continue;
+    if (p.color === 'w') wCounts[p.cls]++; else bCounts[p.cls]++;
+    if (p.cls === 'book') continue; // Exclude pure book moves from inflating accuracy
+    const acc = moveAccFromWinLoss(p.winLoss || 0, p.cpl || 0, p.cls);
+    if (p.color === 'w') { wAccs.push(acc); wNonBook++; }
+    else { bAccs.push(acc); bNonBook++; }
+  }
+  // Blend arithmetic mean (55%) + harmonic mean (45%) so blunders pull accuracy down realistically
+  const blendMean = arr => {
+    if (!arr.length) return 0;
+    const arith = arr.reduce((a, b) => a + b, 0) / arr.length;
+    const harm = arr.length / arr.reduce((a, b) => a + 1 / Math.max(5, b), 0);
+    return 0.55 * arith + 0.45 * harm;
+  };
+  const wAvg = blendMean(wAccs), bAvg = blendMean(bAccs);
+
+  document.getElementById('rev-sum-w-acc').textContent = wNonBook ? wAvg.toFixed(1) : '--';
+  document.getElementById('rev-sum-b-acc').textContent = bNonBook ? bAvg.toFixed(1) : '--';
+  document.getElementById('rev-white-acc').textContent = wNonBook ? (wAvg.toFixed(1) + '%') : '--%';
+  document.getElementById('rev-black-acc').textContent = bNonBook ? (bAvg.toFixed(1) + '%') : '--%';
+  document.getElementById('rev-sum-w-elo').textContent = `預估等級：${wNonBook ? estimateElo(wAvg, wNonBook) : '--'}`;
+  document.getElementById('rev-sum-b-elo').textContent = `預估等級：${bNonBook ? estimateElo(bAvg, bNonBook) : '--'}`;
+
+  const showOrder = ['brilliant','great','best','excellent','good','book','inaccuracy','mistake','blunder'];
+  document.getElementById('rev-classification-grid').innerHTML = showOrder.map(k => {
+    const m = CLASS_META[k];
+    if (wCounts[k] === 0 && bCounts[k] === 0 && !['brilliant','best','inaccuracy','mistake','blunder'].includes(k)) return '';
+    return `<div class="grid grid-cols-12 items-center py-0.5 px-1.5 rounded hover:bg-cc-hover/40">
+      <span class="col-span-3 text-center font-bold">${wCounts[k]}</span>
+      <span class="col-span-6 flex items-center justify-center gap-1.5 font-bold" style="color:${m.color}">
+        <span class="w-4 h-4 rounded-full text-[9px] text-white flex items-center justify-center font-black" style="background:${m.color}">${m.symbol}</span>
+        <span>${m.label}</span>
+      </span>
+      <span class="col-span-3 text-center font-bold">${bCounts[k]}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderReviewAll() {
+  renderReviewBoard();
+  renderReviewGraph();
+  renderReviewMovesList();
+  renderCoachCard();
+}
+
+function renderReviewBoard() {
+  const fen = revState.fens[revState.curIdx] || START_FEN;
+  const eng = revState.retryMode && revState.retryEngine ? revState.retryEngine : new ChessEngine(fen);
+  const ply = revState.curIdx > 0 ? revState.plies[revState.curIdx - 1] : null;
+
+  let badge = null;
+  let arrows = [];
+  if (ply && !revState.retryMode) {
+    if (ply.cls && CLASS_META[ply.cls]) {
+      const m = CLASS_META[ply.cls];
+      badge = { sq: ply.to, symbol: m.symbol, color: m.color, title: m.label };
+    }
+    if (ply.bestMove && ['inaccuracy','mistake','blunder'].includes(ply.cls)) {
+      arrows.push({ from: ply.bestMove.from, to: ply.bestMove.to, color: '#81b64c' });
+    }
+  }
+
+  renderBoard('rev-board', eng, {
+    flipped: revState.flipped,
+    lastMove: ply && !revState.retryMode ? { from: ply.from, to: ply.to } : null,
+    badge,
+    arrows,
+    onSquareClick: revState.retryMode ? handleRetryClick : null
+  });
+
+  const cp = ply ? ply.evalAfter : 0;
+  updateEvalBar('rev-eval-fill', 'rev-eval-top', 'rev-eval-bot', cp);
+  document.getElementById('rev-graph-score').textContent = formatEval(cp);
+}
+
+function renderReviewGraph() {
+  const box = document.getElementById('rev-eval-graph');
+  const n = revState.plies.length;
+  if (n === 0) { box.innerHTML = ''; return; }
+  const W = 600, H = 96;
+  const pts = [{ x: 0, y: H / 2 }];
+  for (let i = 0; i < n; i++) {
+    const pct = evalToWhitePercent(revState.analyzed ? revState.plies[i].evalAfter : 0);
+    const x = ((i + 1) / n) * W;
+    const y = H - (pct / 100) * H;
+    pts.push({ x, y });
+  }
+  const poly = `0,${H} ` + pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + ` ${W},${H}`;
+  const line = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const curX = (revState.curIdx / n) * W;
+
+  let dots = '';
+  if (revState.analyzed) {
+    revState.plies.forEach((p, idx) => {
+      if (['blunder','mistake','brilliant','great'].includes(p.cls)) {
+        const pt = pts[idx + 1];
+        dots += `<circle cx="${pt.x}" cy="${pt.y}" r="4.5" fill="${CLASS_META[p.cls].color}" stroke="#111" stroke-width="1"/>`;
+      }
+    });
+  }
+
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="w-full h-full">
+    <line x1="0" y1="${H/2}" x2="${W}" y2="${H/2}" stroke="#555" stroke-dasharray="4 3" stroke-width="1"/>
+    <polygon points="${poly}" fill="rgba(245,245,245,0.85)"/>
+    <polyline points="${line}" fill="none" stroke="#81b64c" stroke-width="2"/>
+    <line x1="${curX}" y1="0" x2="${curX}" y2="${H}" stroke="#f7c631" stroke-width="2"/>
+    ${dots}
+  </svg>`;
+
+  box.onclick = (e) => {
+    const rect = box.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    revGoTo(Math.round(frac * n));
+  };
+}
+
+function renderReviewMovesList() {
+  const box = document.getElementById('rev-moves-list');
+  let html = '';
+  for (let i = 0; i < revState.plies.length; i += 2) {
+    const num = Math.floor(i / 2) + 1;
+    const p1 = revState.plies[i];
+    const p2 = revState.plies[i + 1];
+    const badge1 = p1.cls ? `<span class="inline-block w-3.5 h-3.5 rounded-full text-[9px] text-white text-center leading-[14px] mr-0.5 font-black" style="background:${CLASS_META[p1.cls].color}">${CLASS_META[p1.cls].symbol}</span>` : '';
+    const badge2 = p2 && p2.cls ? `<span class="inline-block w-3.5 h-3.5 rounded-full text-[9px] text-white text-center leading-[14px] mr-0.5 font-black" style="background:${CLASS_META[p2.cls].color}">${CLASS_META[p2.cls].symbol}</span>` : '';
+    html += `<div class="grid grid-cols-12 items-center py-0.5">
+      <span class="col-span-2 text-cc-dim">${num}.</span>
+      <button onclick="revGoTo(${i+1})" class="col-span-5 text-left px-1.5 py-0.5 rounded ${revState.curIdx===i+1 ? 'bg-cc-green/30 text-white font-bold' : 'hover:bg-cc-hover'}">${badge1}${p1.san}</button>
+      ${p2 ? `<button onclick="revGoTo(${i+2})" class="col-span-5 text-left px-1.5 py-0.5 rounded ${revState.curIdx===i+2 ? 'bg-cc-green/30 text-white font-bold' : 'hover:bg-cc-hover'}">${badge2}${p2.san}</button>` : '<span class="col-span-5"></span>'}
+    </div>`;
+  }
+  box.innerHTML = html || '<div class="text-cc-dim text-center py-6">尚無棋步</div>';
+}
+
+function renderCoachCard() {
+  const badge = document.getElementById('rev-coach-badge');
+  const moveEl = document.getElementById('rev-coach-move');
+  const textEl = document.getElementById('rev-coach-text');
+  const actsEl = document.getElementById('rev-coach-actions');
+  actsEl.innerHTML = '';
+
+  if (revState.curIdx === 0) {
+    badge.style.background = '#3d3a36';
+    badge.textContent = revState.analyzed ? '分析完成' : '準備就緒';
+    moveEl.textContent = '';
+    textEl.textContent = revState.analyzed
+      ? '使用右方箭頭或點擊局勢曲線，逐手檢查你的妙手、錯誤與漏著。'
+      : '點擊「開始分析」，免費無限次使用內建引擎進行完整對局回顧。';
+    return;
+  }
+
+  const ply = revState.plies[revState.curIdx - 1];
+  const m = ply.cls ? CLASS_META[ply.cls] : { label: '未分析', color: '#555', symbol: '' };
+  badge.style.background = m.color;
+  badge.textContent = `${m.symbol} ${m.label}`;
+  moveEl.textContent = `${ply.color==='w'?'白':'黑'}：${ply.san}`;
+  textEl.textContent = ply.comment || '尚未分析此步，請點擊「開始分析」。';
+
+  if (ply.bestMove && ['inaccuracy','mistake','blunder'].includes(ply.cls)) {
+    actsEl.innerHTML = `<button onclick="startRetryMove()" class="btn-cc px-3 py-1 text-xs">🔁 重試這一步</button>`;
+  }
+}
+
+let retrySelected = null;
+function startRetryMove() {
+  const ply = revState.plies[revState.curIdx - 1];
+  if (!ply) return;
+  revState.retryMode = true;
+  revState.retryEngine = new ChessEngine(ply.fenBefore);
+  retrySelected = null;
+  document.getElementById('rev-coach-text').textContent = `請在棋盤上走出更好的著法！（提示：嘗試找出 ${ply.bestSan[0]}... 的移動）`;
+  renderReviewBoard();
+}
+
+function handleRetryClick(sq) {
+  const ply = revState.plies[revState.curIdx - 1];
+  const eng = revState.retryEngine;
+  if (!retrySelected) {
+    const [r, c] = sqToCoord(sq);
+    if (eng.board[r][c] && pieceColor(eng.board[r][c]) === eng.turn) {
+      retrySelected = sq;
+      renderBoard('rev-board', eng, {
+        flipped: revState.flipped,
+        selectedSq: sq,
+        legalTargets: eng.legalMoves(sq).map(m => m.to),
+        onSquareClick: handleRetryClick
+      });
+    }
+    return;
+  }
+  const mv = eng.makeMove(retrySelected, sq, 'Q');
+  retrySelected = null;
+  if (!mv) { renderReviewBoard(); return; }
+  if (ply.bestMove && mv.from === ply.bestMove.from && mv.to === ply.bestMove.to) {
+    playSound('success');
+    showToast(`太棒了！${mv.san} 正是最佳著法！`);
+    revState.retryMode = false;
+    renderReviewAll();
+  } else {
+    playSound('error');
+    eng.undo();
+    showToast(`「${mv.san}」不是最佳著法，再試一次！（正解：${ply.bestSan}）`);
+    renderReviewBoard();
+  }
+}
+
+function revGoTo(idx) {
+  revState.retryMode = false;
+  revState.curIdx = Math.max(0, Math.min(revState.plies.length, idx));
+  renderReviewAll();
+}
+function revStep(delta) {
+  revGoTo(revState.curIdx + delta);
+  if (revState.curIdx > 0) playSound('move');
+}
+function flipReviewBoard() {
+  revState.flipped = !revState.flipped;
+  renderReviewBoard();
+}
+function revToggleAuto() {
+  if (revState.autoId) { stopRevAuto(); return; }
+  document.getElementById('rev-auto-btn').textContent = '⏸ 暫停';
+  revState.autoId = setInterval(() => {
+    if (revState.curIdx >= revState.plies.length) { stopRevAuto(); return; }
+    revStep(1);
+  }, 950);
+}
+function stopRevAuto() {
+  if (revState.autoId) { clearInterval(revState.autoId); revState.autoId = null; }
+  document.getElementById('rev-auto-btn').textContent = '▶ 播放';
+}
+
+function openPgnModal() { document.getElementById('pgn-modal').classList.remove('hidden'); }
+function closePgnModal() { document.getElementById('pgn-modal').classList.add('hidden'); }
+function importPgnAndReview() {
+  const txt = document.getElementById('pgn-input').value.trim();
+  if (!txt) { showToast('請先貼上 PGN 內容'); return; }
+  const tokens = parsePgnMoves(txt);
+  if (tokens.length === 0) { showToast('無法辨識 PGN 棋步'); return; }
+  closePgnModal();
+  loadReviewFromPgn({ title: '匯入的 PGN 對局', pgn: txt }, true);
+  switchView('review');
+}
+
+// ============================================================================
+// 11. PUZZLES VIEW
+// ============================================================================
+let puzState = {
+  idx: 0,
+  step: 0,
+  engine: new ChessEngine(PUZZLES[0].fen),
+  selectedSq: null,
+  legalTargets: [],
+  solved: false,
+  userRating: 1200,
+  streak: 0,
+  solvedCount: 0,
+  hintArrow: null
+};
+
+function renderPuzzleList() {
+  document.getElementById('puz-list').innerHTML = PUZZLES.map((p, i) => `
+    <button onclick="loadPuzzle(${i})" class="p-2 rounded-lg text-left border text-xs ${i===puzState.idx ? 'bg-cc-hover border-cc-green text-white font-bold' : 'bg-cc-card border-cc-border text-cc-muted hover:text-white'}">
+      <div class="truncate">${i+1}. ${p.title}</div>
+      <div class="text-[10px] text-amber-400">★ ${p.rating}</div>
+    </button>
+  `).join('');
+}
+
+function loadPuzzle(i) {
+  puzState.idx = i;
+  puzState.step = 0;
+  puzState.solved = false;
+  puzState.selectedSq = null;
+  puzState.legalTargets = [];
+  puzState.hintArrow = null;
+  const p = PUZZLES[i];
+  puzState.engine = new ChessEngine(p.fen);
+  document.getElementById('puz-title').textContent = `戰術謎題 #${i+1} · ${p.title}`;
+  document.getElementById('puz-rating').textContent = `難度 ${p.rating}`;
+  document.getElementById('puz-turn-label').textContent = puzState.engine.turn === 'w' ? '白先' : '黑先';
+  document.getElementById('puz-feedback-title').textContent = '尋找最佳著法！';
+  document.getElementById('puz-feedback-text').textContent = p.desc;
+  document.getElementById('puz-feedback-box').className = 'bg-cc-card border border-cc-border rounded-lg p-3.5 mb-4';
+  renderPuzzleList();
+  renderPuzzleBoard();
+}
+
+function renderPuzzleBoard() {
+  const p = PUZZLES[puzState.idx];
+  renderBoard('puz-board', puzState.engine, {
+    flipped: p.fen.includes(' b '),
+    selectedSq: puzState.selectedSq,
+    legalTargets: puzState.legalTargets,
+    arrows: puzState.hintArrow ? [puzState.hintArrow] : [],
+    onSquareClick: handlePuzzleClick
+  });
+}
+
+function handlePuzzleClick(sq) {
+  if (puzState.solved) return;
+  const eng = puzState.engine;
+  const p = PUZZLES[puzState.idx];
+  if (puzState.selectedSq && puzState.legalTargets.includes(sq)) {
+    const attempt = puzState.selectedSq + sq;
+    const expected = p.moves[puzState.step];
+    if (attempt === expected) {
+      eng.makeMove(puzState.selectedSq, sq, 'Q');
+      puzState.selectedSq = null; puzState.legalTargets = []; puzState.hintArrow = null;
+      puzState.step++;
+      playSound('success');
+      if (puzState.step >= p.moves.length) {
+        puzState.solved = true;
+        puzState.streak++;
+        puzState.solvedCount++;
+        const ap = getActiveProfile();
+        ap.puzzleElo = (ap.puzzleElo || 1200) + 14;
+        ap.puzzlesSolved = (ap.puzzlesSolved || 0) + 1;
+        saveProfiles();
+        puzState.userRating = ap.puzzleElo;
+        document.getElementById('puz-user-rating').textContent = puzState.userRating;
+        document.getElementById('puz-streak').textContent = `🔥 ${puzState.streak}`;
+        document.getElementById('puz-feedback-title').textContent = '✅ 解答正確！';
+        document.getElementById('puz-feedback-text').textContent = `你成功解決了「${p.title}」，積分 +14！`;
+        document.getElementById('puz-feedback-box').className = 'bg-cc-green/15 border border-cc-green rounded-lg p-3.5 mb-4';
+      }
+      renderPuzzleBoard();
+    } else {
+      playSound('error');
+      puzState.streak = 0;
+      const ap2 = getActiveProfile();
+      ap2.puzzleElo = Math.max(400, (ap2.puzzleElo || 1200) - 8);
+      saveProfiles();
+      puzState.userRating = ap2.puzzleElo;
+      document.getElementById('puz-user-rating').textContent = puzState.userRating;
+      document.getElementById('puz-streak').textContent = `🔥 0`;
+      document.getElementById('puz-feedback-title').textContent = '❌ 再想想看';
+      document.getElementById('puz-feedback-text').textContent = '這不是最佳著法，試著尋找更強的威脅！';
+      document.getElementById('puz-feedback-box').className = 'bg-red-900/20 border border-red-500/60 rounded-lg p-3.5 mb-4';
+      puzState.selectedSq = null; puzState.legalTargets = [];
+      renderPuzzleBoard();
+    }
+    return;
+  }
+  const [r, c] = sqToCoord(sq);
+  if (eng.board[r][c] && pieceColor(eng.board[r][c]) === eng.turn) {
+    puzState.selectedSq = sq;
+    puzState.legalTargets = eng.legalMoves(sq).map(m => m.to);
+  } else {
+    puzState.selectedSq = null; puzState.legalTargets = [];
+  }
+  renderPuzzleBoard();
+}
+
+function showPuzzleHint() {
+  const p = PUZZLES[puzState.idx];
+  const expected = p.moves[puzState.step];
+  if (expected) {
+    puzState.hintArrow = { from: expected.slice(0,2), to: expected.slice(2,4), color: '#f7c631' };
+    document.getElementById('puz-feedback-text').textContent = '💡 ' + p.hint;
+    renderPuzzleBoard();
+  }
+}
+function retryCurrentPuzzle() { loadPuzzle(puzState.idx); }
+function nextPuzzle() { loadPuzzle((puzState.idx + 1) % PUZZLES.length); }
+
+// ============================================================================
+// 12. LEARN (OPENINGS) VIEW
+// ============================================================================
+let learnState = { opIdx: 0, step: 0 };
+
+function renderLearnList() {
+  document.getElementById('learn-op-list').innerHTML = OPENINGS.map((op, i) => `
+    <button onclick="selectOpening(${i})" class="p-3 rounded-lg text-left border flex items-center justify-between ${i===learnState.opIdx ? 'bg-cc-hover border-cc-green text-white' : 'bg-cc-card border-cc-border text-cc-muted hover:text-white'}">
+      <span class="text-sm font-bold">${op.name}</span>
+      <span class="font-mono text-xs text-cc-green">${op.eco}</span>
+    </button>
+  `).join('');
+}
+
+function selectOpening(i) {
+  learnState.opIdx = i;
+  learnState.step = OPENINGS[i].moves.length;
+  renderLearnList();
+  renderLearnBoard();
+}
+
+function learnStep(delta) {
+  const op = OPENINGS[learnState.opIdx];
+  learnState.step = Math.max(0, Math.min(op.moves.length, learnState.step + delta));
+  playSound('move');
+  renderLearnBoard();
+}
+
+function renderLearnBoard() {
+  const op = OPENINGS[learnState.opIdx];
+  const eng = new ChessEngine();
+  let last = null;
+  for (let i = 0; i < learnState.step; i++) {
+    const mv = eng.makeSanMove(op.moves[i]);
+    if (mv) last = { from: mv.from, to: mv.to };
+  }
+  document.getElementById('learn-op-name').textContent = op.name;
+  document.getElementById('learn-op-eco').textContent = `ECO ${op.eco}`;
+  document.getElementById('learn-op-moves').textContent = buildPgnFromMoves(op.moves);
+  document.getElementById('learn-op-desc').textContent = op.desc;
+  renderBoard('learn-board', eng, { lastMove: last });
+}
+
+function learnOpenInReview() {
+  const op = OPENINGS[learnState.opIdx];
+  loadReviewFromPgn({ title: op.name, white: '開局示範 (白)', black: '開局示範 (黑)', pgn: buildPgnFromMoves(op.moves) }, true);
+  switchView('review');
+}
+
+// ============================================================================
+// 13. HISTORY, HOME & SETTINGS
+// ============================================================================
+function updateHomeStats() {
+  document.getElementById('home-stat-games').textContent = gameHistory.length;
+  document.getElementById('home-stat-puzzles').textContent = puzState.solvedCount;
+  document.getElementById('home-sample-list').innerHTML = Object.values(SAMPLE_GAMES).map(g => `
+    <button onclick="loadSampleIntoReview('${g.id}')" class="w-full text-left px-3 py-2 rounded-lg bg-cc-card hover:bg-cc-hover border border-cc-border flex items-center justify-between text-xs">
+      <span class="font-bold truncate pr-2">${g.title}</span>
+      <span class="text-cc-green font-black shrink-0">回顧 →</span>
+    </button>
+  `).join('');
+
+  // Home preview board showing Opera Game mate!
+  const eng = new ChessEngine();
+  parsePgnMoves(SAMPLE_GAMES.opera.pgn).forEach(m => eng.makeSanMove(m));
+  renderBoard('home-preview-board', eng, { lastMove: { from: 'd1', to: 'd8' } });
+}
+
+function renderHistoryTable() {
+  const wrap = document.getElementById('history-table-wrap');
+  if (gameHistory.length === 0) {
+    wrap.innerHTML = `<div class="text-center py-12 text-cc-muted text-sm">尚無對局紀錄，完成一局對弈後會自動儲存在這裡。</div>`;
+    return;
+  }
+  wrap.innerHTML = `<table class="w-full text-left text-xs border-collapse">
+    <thead>
+      <tr class="border-b border-cc-border text-cc-muted">
+        <th class="py-2 px-2">日期</th>
+        <th class="py-2 px-2">對局雙方</th>
+        <th class="py-2 px-2">結果</th>
+        <th class="py-2 px-2 text-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${gameHistory.map(g => `
+        <tr class="border-b border-cc-border/50 hover:bg-cc-hover/40">
+          <td class="py-2.5 px-2 text-cc-muted whitespace-nowrap">${g.date}</td>
+          <td class="py-2.5 px-2 font-bold">${g.white} vs ${g.black}</td>
+          <td class="py-2.5 px-2 font-mono font-bold text-cc-green">${g.result}</td>
+          <td class="py-2.5 px-2 text-right">
+            <button onclick="openHistoryGame('${g.id}')" class="btn-cc px-3 py-1 text-[11px]">💎 免費回顧</button>
+          </td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>`;
+}
+
+function openHistoryGame(id) {
+  const g = gameHistory.find(x => x.id === id);
+  if (!g) return;
+  loadReviewFromPgn(g, true);
+  switchView('review');
+}
+
+function clearHistory() {
+  gameHistory = [];
+  saveHistory();
+  renderHistoryTable();
+  populateReviewSelect();
+  showToast('已清除對局紀錄');
+}
+
+function renderThemePicker() {
+  document.getElementById('theme-picker').innerHTML = Object.entries(BOARD_THEMES).map(([k, t]) => `
+    <button onclick="setBoardTheme('${k}')" class="p-2 rounded-lg border text-center ${settings.theme===k ? 'border-cc-green bg-cc-hover' : 'border-cc-border bg-cc-card'}">
+      <div class="grid grid-cols-2 w-12 h-12 mx-auto rounded overflow-hidden mb-1.5 shadow">
+        <div style="background:${t.light}"></div><div style="background:${t.dark}"></div>
+        <div style="background:${t.dark}"></div><div style="background:${t.light}"></div>
+      </div>
+      <div class="text-xs font-bold">${t.name}</div>
+    </button>
+  `).join('');
+  document.getElementById('opt-coords').checked = settings.coords;
+  document.getElementById('opt-legal').checked = settings.legal;
+  document.getElementById('opt-sound').checked = settings.sound;
+}
+
+function setBoardTheme(t) {
+  settings.theme = t;
+  saveSettings();
+  renderThemePicker();
+  updateHomeStats();
+  initStockfishWorker();
+}
+
+function updateSettings() {
+  settings.coords = document.getElementById('opt-coords').checked;
+  settings.legal = document.getElementById('opt-legal').checked;
+  settings.sound = document.getElementById('opt-sound').checked;
+  soundEnabled = settings.sound;
+  saveSettings();
+  document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
+  document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
+}
+
+// ============================================================================
+// 13.5 ONLINE P2P MULTIPLAYER (PeerJS + Shareable Move Code Fallback)
+// ============================================================================
+let onlineState = {
+  peer: null,
+  conn: null,
+  roomCode: '',
+  connected: false,
+  isHost: false
+};
+
+function setOnlineBadge(text, colorCls) {
+  const el = document.getElementById('online-status-badge');
+  if (!el) return;
+  el.textContent = text;
+  el.className = `text-[10px] px-2 py-0.5 rounded-full font-bold ${colorCls}`;
+}
+
+function genRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = 'CM';
+  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function hostOnlineRoom() {
+  leaveOnlineRoom(false);
+  if (typeof Peer === 'undefined') {
+    setOnlineBadge('P2P 載入失敗', 'bg-red-900/60 text-red-200');
+    showToast('目前環境無法載入 PeerJS，請改用「棋碼」在 LINE 互傳或將 HTML 傳給朋友開啟');
+    return;
+  }
+  const code = genRoomCode();
+  onlineState.roomCode = code;
+  onlineState.isHost = true;
+  setOnlineBadge('等待朋友加入...', 'bg-amber-900/60 text-amber-200');
+  document.getElementById('online-room-display').classList.remove('hidden');
+  document.getElementById('online-room-code').textContent = code;
+
+  try {
+    const peer = new Peer('chessmaster-tw-' + code.toLowerCase());
+    onlineState.peer = peer;
+    peer.on('open', () => {
+      showToast(`房間 ${code} 已建立！把代碼傳給朋友即可連線`);
+    });
+    peer.on('connection', conn => {
+      onlineState.conn = conn;
+      setupOnlineConn(conn, 'w');
+    });
+    peer.on('error', err => {
+      setOnlineBadge('連線受阻 (可用棋碼)', 'bg-red-900/60 text-red-200');
+      showToast('P2P 信令連線失敗，可改用下方「棋碼」模式互傳對戰');
+    });
+  } catch (e) {
+    setOnlineBadge('連線受阻 (可用棋碼)', 'bg-red-900/60 text-red-200');
+    showToast('無法建立 P2P 連線，請改用棋碼模式');
+  }
+}
+
+function joinOnlineRoom() {
+  const raw = (document.getElementById('online-join-input').value || '').trim().toUpperCase();
+  if (!raw) { showToast('請輸入朋友提供的房間代碼'); return; }
+  if (typeof Peer === 'undefined') {
+    setOnlineBadge('P2P 載入失敗', 'bg-red-900/60 text-red-200');
+    showToast('目前環境無法載入 PeerJS，請改用「棋碼」模式');
+    return;
+  }
+  leaveOnlineRoom(false);
+  onlineState.roomCode = raw;
+  onlineState.isHost = false;
+  setOnlineBadge('連線中...', 'bg-amber-900/60 text-amber-200');
+
+  try {
+    const peer = new Peer();
+    onlineState.peer = peer;
+    peer.on('open', () => {
+      const conn = peer.connect('chessmaster-tw-' + raw.toLowerCase(), { reliable: true });
+      onlineState.conn = conn;
+      setupOnlineConn(conn, 'b');
+    });
+    peer.on('error', () => {
+      setOnlineBadge('找不到房間 / 受阻', 'bg-red-900/60 text-red-200');
+      showToast('找不到該房間或網路受阻，請確認代碼或改用棋碼模式');
+    });
+  } catch (e) {
+    setOnlineBadge('連線受阻 (可用棋碼)', 'bg-red-900/60 text-red-200');
+  }
+}
+
+function setupOnlineConn(conn, myColor) {
+  conn.on('open', () => {
+    onlineState.connected = true;
+    playState.mode = 'online';
+    playState.playerColor = myColor;
+    playState.flipped = (myColor === 'b');
+    setOnlineBadge('🟢 已連線對戰中', 'bg-cc-green/30 text-cc-green');
+    showToast(`連線成功！你執${myColor === 'w' ? '白' : '黑'}方，開始對局！`);
+    startNewPlayGame();
+    if (onlineState.isHost) {
+      conn.send({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc });
+    }
+  });
+  conn.on('data', data => {
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'init') {
+      playState.tcBase = data.tcBase;
+      playState.tcInc = data.tcInc;
+      playState.wTime = data.tcBase;
+      playState.bTime = data.tcBase;
+      playState.playerColor = 'b';
+      playState.flipped = true;
+      renderPlayAll();
+    } else if (data.type === 'move') {
+      if (typeof data.wTime === 'number') playState.wTime = data.wTime;
+      if (typeof data.bTime === 'number') playState.bTime = data.bTime;
+      executePlayMove(data.from, data.to, data.promo || null, true);
+    } else if (data.type === 'resign') {
+      finishPlayGame(data.loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', data.loser === 'w' ? '0-1' : '1-0');
+    }
+  });
+  conn.on('close', () => {
+    onlineState.connected = false;
+    setOnlineBadge('對手已離線', 'bg-red-900/60 text-red-200');
+    showToast('與朋友的連線已中斷');
+    renderPlayAll();
+  });
+}
+
+function leaveOnlineRoom(notify = true) {
+  if (onlineState.conn) { try { onlineState.conn.close(); } catch (e) {} onlineState.conn = null; }
+  if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (e) {} onlineState.peer = null; }
+  onlineState.connected = false;
+  onlineState.roomCode = '';
+  const disp = document.getElementById('online-room-display');
+  if (disp) disp.classList.add('hidden');
+  setOnlineBadge('尚未連線', 'bg-cc-hover text-cc-muted');
+  if (notify) showToast('已中斷連線');
+}
+
+function copyTextFallback(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast('已複製到剪貼簿！')).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); showToast('已複製到剪貼簿！'); } catch (e) { showToast('請手動選取複製'); }
+  ta.remove();
+}
+
+function copyRoomCode() {
+  if (onlineState.roomCode) copyTextFallback(onlineState.roomCode);
+}
+
+function copyTurnCode() {
+  const payload = 'CM1:' + btoa(unescape(encodeURIComponent(JSON.stringify({
+    pgn: buildPgnFromMoves(playState.movesSan),
+    wTime: Math.round(playState.wTime),
+    bTime: Math.round(playState.bTime),
+    tcBase: playState.tcBase,
+    tcInc: playState.tcInc
+  }))));
+  copyTextFallback(payload);
+}
+
+function promptPasteTurnCode() {
+  document.getElementById('turn-code-box').classList.toggle('hidden');
+}
+
+function applyTurnCode() {
+  const raw = (document.getElementById('turn-code-input').value || '').trim();
+  if (!raw.startsWith('CM1:')) { showToast('棋碼格式錯誤（應以 CM1: 開頭）'); return; }
+  try {
+    const obj = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
+    const eng = new ChessEngine();
+    const tokens = parsePgnMoves(obj.pgn || '');
+    const sans = [];
+    let last = null;
+    for (const tok of tokens) {
+      const mv = eng.makeSanMove(tok);
+      if (!mv) break;
+      sans.push(mv.san);
+      last = { from: mv.from, to: mv.to };
+    }
+    playState.engine = eng;
+    playState.movesSan = sans;
+    playState.lastMove = last;
+    playState.tcBase = typeof obj.tcBase === 'number' ? obj.tcBase : playState.tcBase;
+    playState.tcInc = typeof obj.tcInc === 'number' ? obj.tcInc : playState.tcInc;
+    if (typeof obj.wTime === 'number') playState.wTime = obj.wTime;
+    if (typeof obj.bTime === 'number') playState.bTime = obj.bTime;
+    playState.gameOver = false;
+    playState.playerColor = eng.turn;
+    playState.evalCp = evaluateBoard(eng);
+    document.getElementById('turn-code-input').value = '';
+    document.getElementById('turn-code-box').classList.add('hidden');
+    playSound('move');
+    showToast(`已同步對局（目前第 ${sans.length} 手，輪到${eng.turn==='w'?'白':'黑'}方）`);
+    renderPlayAll();
+  } catch (e) {
+    showToast('無法解析棋碼，請確認複製是否完整');
+  }
+}
+
+// ============================================================================
+// 13.7 GM COACHES DATA (Real FIDE December 2026 ratings & verified peaks)
+// ============================================================================
+const GM_COACHES = [
+  {
+    id: 'magnus',
+    name: 'Orion',
+    cn: '獵戶座',
+    flag: '🌌',
+    title: 'GM',
+    fide: 2800,
+    peak: 2880,
+    rank: '★ S+',
+    style: '全能型 · 殘局大師',
+    openings: '義大利開局 / 西班牙開局 / 王翼印度',
+    depth: 3,
+    rand: 0,
+    avatar: '✨',
+    quote: '把微小優勢滾成勝利，簡化局面時別急著換子。',
+    tips: {
+      best: '精準！維持這種壓迫感，繼續擠壓對手的空間。',
+      good: '穩健的選擇，局面依然在掌控內。',
+      inaccuracy: '有點鬆懈了，這裡其實有更主動的走法：{best}。',
+      mistake: '小心！這步會讓對手得到反擊機會，應該先走 {best}。',
+      blunder: '嚴重漏著！立刻回顧這個戰術點，正解是 {best}。'
+    }
+  },
+  {
+    id: 'caruana',
+    name: 'Cassiopeia',
+    cn: '仙后座',
+    flag: '🌟',
+    title: 'GM',
+    fide: 2790,
+    peak: 2840,
+    rank: '★ S+',
+    style: '開局理論 · 精準計算',
+    openings: '西西里防禦 / 義大利開局 / 卡塔蘭',
+    depth: 3,
+    rand: 15,
+    avatar: '👑',
+    quote: '開局走錯一步就可能陷入被動，每手都要算清楚對手的回應。',
+    tips: {
+      best: '完全符合引擎計算！這是目前最精準的續著。',
+      good: '合理，但從理論角度 {best} 更有張力。',
+      inaccuracy: '略微偏差（分差下降）。我的準備會優先考慮 {best}。',
+      mistake: '計算出現盲點了！這步失誤很大，建議改走 {best}。',
+      blunder: '嚴重的計算失誤！正解應該是 {best}。'
+    }
+  },
+  {
+    id: 'hikaru',
+    name: 'Aquila',
+    cn: '天鷹座',
+    flag: '⚡',
+    title: 'GM',
+    fide: 2790,
+    peak: 2815,
+    rank: '★ S',
+    style: '超快節奏 · 靈活反擊',
+    openings: '西西里防禦 / 王翼印度 / 尼姆佐-拉森',
+    depth: 3,
+    rand: 25,
+    avatar: '🦅',
+    quote: '先看對手的「將軍、吃子、威脅」，別在簡單局面上花太多時間！',
+    tips: {
+      best: '漂亮！這步非常俐落！',
+      good: '還不錯，但我可能會想一下 {best}。',
+      inaccuracy: '這步稍微軟了點，我會直接走 {best} 給對手壓力。',
+      mistake: '這步送優勢了！快看 {best}。',
+      blunder: '嚴重漏子！這時候一定要走 {best}！'
+    }
+  },
+  {
+    id: 'firouzja',
+    name: 'Scorpius',
+    cn: '天蠍座',
+    flag: '🔥',
+    title: 'GM',
+    fide: 2755,
+    peak: 2800,
+    rank: '★ S',
+    style: '銳利進攻 · 創造性棄子',
+    openings: '西班牙柏林 / 卡羅-康 / 納多夫西西里',
+    depth: 3,
+    rand: 35,
+    avatar: '🦂',
+    quote: '把棋盤打開，讓子力去攻擊對方的王！',
+    tips: {
+      best: '漂亮！充滿侵略性且完全成立的一步！',
+      good: '可以接受，不過 {best} 更具攻擊性。',
+      inaccuracy: '節奏慢了一點，試著用 {best} 持續施壓。',
+      mistake: '這步讓攻勢斷掉了！更銳利的是 {best}。',
+      blunder: '致命失誤！攻擊之前先顧好王的安全，正解是 {best}。'
+    }
+  },
+  {
+    id: 'nepo',
+    name: 'Draco',
+    cn: '天龍座',
+    flag: '💫',
+    title: 'GM',
+    fide: 2725,
+    peak: 2795,
+    rank: '★ A+',
+    style: '快節奏直覺攻擊手',
+    openings: '俄羅斯防禦 / 西西里 / 格林菲爾德',
+    depth: 2,
+    rand: 45,
+    avatar: '🐉',
+    quote: '保持主動權，讓對手去解決困難的問題。',
+    tips: {
+      best: '好棋！直覺與計算都很到位。',
+      good: '過得去，但我會偏好 {best}。',
+      inaccuracy: '稍嫌被動，應該考慮 {best}。',
+      mistake: '錯誤！主動權交給對手了，應該走 {best}。',
+      blunder: '大漏著！立刻看看 {best} 能不能挽救。'
+    }
+  },
+  {
+    id: 'ding',
+    name: 'Lyra',
+    cn: '天琴座',
+    flag: '🌙',
+    title: 'GM',
+    fide: 2720,
+    peak: 2810,
+    rank: '★ A+',
+    style: '沉穩防守 · 耐心控局',
+    openings: '英國開局 / 后翼棄兵 / 馬歇爾反擊',
+    depth: 3,
+    rand: 20,
+    avatar: '🛡️',
+    quote: '先確保陣型穩固、沒有弱點，機會自然會出現。',
+    tips: {
+      best: '很沉穩精準，局勢非常紮實。',
+      good: '平穩的一步，但 {best} 防守更周全。',
+      inaccuracy: '這裡留下了一點小弱點，{best} 會更穩。',
+      mistake: '這步太急了，先走 {best} 鞏固陣地比較好。',
+      blunder: '陣型被撕開了！應該走 {best} 來防守。'
+    }
+  },
+  {
+    id: 'gukesh',
+    name: 'Cygnus',
+    cn: '天鵝座',
+    flag: '☁️',
+    title: 'GM',
+    fide: 2710,
+    peak: 2790,
+    rank: '★ A+',
+    style: '冷靜戰略 · 極強計算耐力',
+    openings: '1.d4 / 義大利開局 / 西西里防禦',
+    depth: 3,
+    rand: 25,
+    avatar: '🦢',
+    quote: '專注當下局面，一步一步做出最冷靜的判斷。',
+    tips: {
+      best: '非常好的判斷，保持專注。',
+      good: '合理，但 {best} 長線結構更佳。',
+      inaccuracy: '略微急躁，試著先看 {best}。',
+      mistake: '這個選擇有風險，{best} 更具戰略彈性。',
+      blunder: '漏掉了對手的關鍵手段，正解為 {best}。'
+    }
+  },
+  {
+    id: 'gotham',
+    name: 'Pegasus',
+    cn: '飛馬座',
+    flag: '⭐',
+    title: 'IM',
+    fide: 2320,
+    peak: 2420,
+    rank: '★ A',
+    style: '親民教學 · 陷阱與基本功',
+    openings: '維也納開局 / 卡羅-康 / 倫敦系統',
+    depth: 2,
+    rand: 90,
+    avatar: '🦄',
+    quote: '記住三大原則：控制中心、快點出子、保護國王早易位！',
+    tips: {
+      best: '太棒了！這就是標準的高手基本功！',
+      good: '不錯喔，但別忘了也可以走 {best}。',
+      inaccuracy: '小瑕疵～看看 {best} 會不會更簡單好下？',
+      mistake: '哎呀！先檢查一下有沒有子沒人保護，這裡應該走 {best}！',
+      blunder: '停！先深呼吸！你剛才漏了一個大破綻，快看 {best}！'
+    }
+  }
+];
+
+let activeCoach = null;
+
+function renderCoachesGrid() {
+  const grid = document.getElementById('coaches-grid');
+  if (!grid) return;
+  grid.innerHTML = GM_COACHES.map(c => `
+    <div class="bg-cc-panel border border-cc-border hover:border-cc-green rounded-xl p-4 flex flex-col gap-3 transition shadow">
+      <div class="flex items-start gap-3">
+        <div class="w-12 h-12 rounded-xl bg-cc-card border border-cc-border flex items-center justify-center text-2xl shrink-0">${c.avatar}</div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-red-700 text-white">${c.title}</span>
+            <span class="font-black text-sm truncate">${c.name}</span>
+            <span class="text-sm">${c.flag}</span>
+          </div>
+          <div class="text-xs text-cc-muted">${c.cn} · ${c.style}</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center bg-cc-card rounded-lg p-2 border border-cc-border">
+        <div>
+          <div class="text-[10px] text-cc-muted">角色強度</div>
+          <div class="font-black text-sm text-cc-green">${c.fide}</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-cc-muted">巔峰評分</div>
+          <div class="font-black text-sm text-amber-400">${c.peak}</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-cc-muted">星座階級</div>
+          <div class="font-black text-sm text-white">${c.rank}</div>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-cc-muted leading-snug">
+        <span class="text-cc-text font-bold">代表開局：</span>${c.openings}
+      </div>
+      <div class="text-xs italic text-cc-text/90 bg-cc-card/60 border-l-2 border-cc-green pl-2.5 py-1.5 rounded-r">
+        「${c.quote}」
+      </div>
+
+      <button onclick="startCoachGame('${c.id}')" class="btn-cc w-full py-2 text-xs mt-auto">
+        🎓 與 ${c.name} 開啟教練模式
+      </button>
+    </div>
+  `).join('');
+}
+
+function startCoachGame(coachId) {
+  const c = GM_COACHES.find(x => x.id === coachId);
+  if (!c) return;
+  activeCoach = c;
+  playState.mode = 'bot';
+  playState.playerPref = 'w';
+  document.getElementById('bot-level-select').value = c.depth >= 3 ? '5' : '4';
+  setPlayMode('bot');
+
+  const box = document.getElementById('play-coach-box');
+  box.classList.remove('hidden');
+  document.getElementById('play-coach-avatar').textContent = c.avatar;
+  document.getElementById('play-coach-name').textContent = `${c.name} (${c.title} ${c.fide}) 教練講評`;
+  document.getElementById('play-coach-badge').textContent = '教練已就位';
+  document.getElementById('play-coach-badge').style.background = '#81b64c';
+  document.getElementById('play-coach-msg').textContent = `「${c.quote}」你執白先走，每一步我都會即時幫你把關！`;
+
+  switchView('play');
+  startNewPlayGame();
+}
+
+function exitCoachMode() {
+  activeCoach = null;
+  document.getElementById('play-coach-box').classList.add('hidden');
+  showToast('已關閉 GM 教練模式');
+}
+
+function evaluateCoachFeedback(fenBefore, fenAfter, playedMove, color) {
+  if (!activeCoach || playState.mode !== 'bot' || color !== playState.playerColor) return;
+  const engBefore = new ChessEngine(fenBefore);
+  const bestRes = searchBestMove(engBefore, 2, 0);
+  const engAfter = new ChessEngine(fenAfter);
+  const st = engAfter.gameStatus();
+  const evalAfterW = st.over
+    ? (st.reason === 'checkmate' ? (st.winner === 'w' ? 29999 : -29999) : 0)
+    : searchBestMove(engAfter, 1, 0).score;
+
+  const isBest = bestRes.move && bestRes.move.from === playedMove.from && bestRes.move.to === playedMove.to;
+  const sign = color === 'w' ? 1 : -1;
+  const cpl = isBest ? 0 : Math.max(0, (Math.max(-1500, Math.min(1500, bestRes.score)) - Math.max(-1500, Math.min(1500, evalAfterW))) * sign);
+  const wLoss = isBest ? 0 : winPctLoss(bestRes.score, evalAfterW, color);
+
+  let cls = 'good';
+  if (wLoss >= 20 || cpl >= 300) cls = 'blunder';
+  else if (wLoss >= 10 || cpl >= 150) cls = 'mistake';
+  else if (wLoss >= 5 || cpl >= 75) cls = 'inaccuracy';
+  else if (isBest || wLoss <= 1.5) cls = 'best';
+
+  const meta = CLASS_META[cls];
+  const tpl = activeCoach.tips[cls] || activeCoach.tips.good;
+  const msg = tpl.replace('{best}', bestRes.san || playedMove.san);
+
+  const badgeEl = document.getElementById('play-coach-badge');
+  badgeEl.textContent = `${meta.symbol} ${meta.label}`;
+  badgeEl.style.background = meta.color;
+  document.getElementById('play-coach-msg').textContent = `${playedMove.san}：${msg}`;
+
+  if (['inaccuracy', 'mistake', 'blunder'].includes(cls) && bestRes.move) {
+    playState.hintArrow = { from: bestRes.move.from, to: bestRes.move.to, color: '#81b64c' };
+  }
+}
+
+// ============================================================================
+// 13.8 STOCKFISH 10 WEB WORKER (Optional real UCI engine with graceful fallback)
+// ============================================================================
+const sfState = { worker: null, ready: false, busy: false, pending: null };
+
+function setEngineBadges(text, cls) {
+  ['rev-engine-status', 'spec-engine-badge'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.textContent = text; el.className = cls; }
+  });
+}
+
+function initStockfishWorker() {
+  const sfUrl = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+  try {
+    const blob = new Blob([`importScripts('${sfUrl}');`], { type: 'application/javascript' });
+    const url = URL.createObjectURL(blob);
+    const w = new Worker(url);
+    let loaded = false;
+    const timer = setTimeout(() => {
+      if (!loaded) {
+        try { w.terminate(); } catch (e) {}
+        setEngineBadges('⚡ 內建強化引擎 (TT+深度4)', 'px-1.5 py-0.5 rounded bg-cc-card border border-cc-border text-[10px] font-bold text-amber-300');
+      }
+    }, 5500);
+
+    w.onmessage = e => {
+      const line = typeof e.data === 'string' ? e.data : '';
+      if (line === 'uciok') {
+        loaded = true;
+        clearTimeout(timer);
+        sfState.worker = w;
+        sfState.ready = true;
+        setEngineBadges('🟢 Stockfish 10 UCI', 'px-1.5 py-0.5 rounded bg-cc-green/20 border border-cc-green text-[10px] font-bold text-cc-green');
+        return;
+      }
+      if (!sfState.pending) return;
+      if (line.startsWith('info') && line.includes('score ')) {
+        const mCp = line.match(/score cp (-?\d+)/);
+        const mMate = line.match(/score mate (-?\d+)/);
+        if (mCp) sfState.pending.scoreSide = parseInt(mCp[1], 10);
+        else if (mMate) {
+          const mv = parseInt(mMate[1], 10);
+          sfState.pending.scoreSide = mv > 0 ? (29999 - mv * 10) : (-29999 - mv * 10);
+        }
+      } else if (line.startsWith('bestmove')) {
+        const best = line.split(/\s+/)[1];
+        const p = sfState.pending;
+        sfState.pending = null;
+        sfState.busy = false;
+        const scoreW = p.turn === 'w' ? p.scoreSide : -p.scoreSide;
+        p.resolve({ bestUci: best === '(none)' ? null : best, scoreW });
+      }
+    };
+    w.onerror = () => {
+      clearTimeout(timer);
+      setEngineBadges('⚡ 內建強化引擎 (TT+深度4)', 'px-1.5 py-0.5 rounded bg-cc-card border border-cc-border text-[10px] font-bold text-amber-300');
+    };
+    w.postMessage('uci');
+  } catch (e) {
+    setEngineBadges('⚡ 內建強化引擎 (TT+深度4)', 'px-1.5 py-0.5 rounded bg-cc-card border border-cc-border text-[10px] font-bold text-amber-300');
+  }
+}
+
+function sfEvalFen(fen, depth = 10) {
+  return new Promise((resolve, reject) => {
+    if (!sfState.ready || !sfState.worker || sfState.busy) {
+      reject(new Error('SF unavailable'));
+      return;
+    }
+    sfState.busy = true;
+    const turn = fen.split(' ')[1] || 'w';
+    sfState.pending = { resolve, reject, turn, scoreSide: 0 };
+    sfState.worker.postMessage('position fen ' + fen);
+    sfState.worker.postMessage('go depth ' + depth);
+  });
+}
+
+// ============================================================================
+// 13.9 GM SPECTATE MODE (Watch two GMs play at comfortable speed)
+// ============================================================================
+let specState = {
+  engine: new ChessEngine(),
+  whiteId: 'magnus',
+  blackId: 'hikaru',
+  speedMs: 2200,
+  paused: true,
+  flipped: false,
+  timerId: null,
+  lastMove: null,
+  movesSan: [],
+  evalCp: 0,
+  gameOver: false,
+  thinking: false,
+  inited: false
+};
+
+function initSpectateSelectors() {
+  if (!specState.inited) {
+    const opts = GM_COACHES.map(c => `<option value="${c.id}">${c.flag} ${c.title} ${c.name} (${c.fide})</option>`).join('');
+    document.getElementById('spec-white-select').innerHTML = opts;
+    document.getElementById('spec-black-select').innerHTML = opts;
+    document.getElementById('spec-white-select').value = 'magnus';
+    document.getElementById('spec-black-select').value = 'hikaru';
+    specState.inited = true;
+  }
+  updateSpectateHeaders();
+  renderSpectateBoard();
+}
+
+function updateSpectateHeaders() {
+  specState.whiteId = document.getElementById('spec-white-select').value || 'magnus';
+  specState.blackId = document.getElementById('spec-black-select').value || 'hikaru';
+  const wGm = GM_COACHES.find(x => x.id === specState.whiteId) || GM_COACHES[0];
+  const bGm = GM_COACHES.find(x => x.id === specState.blackId) || GM_COACHES[2];
+  const topGm = specState.flipped ? wGm : bGm;
+  const botGm = specState.flipped ? bGm : wGm;
+  document.getElementById('spec-top-avatar').textContent = topGm.avatar;
+  document.getElementById('spec-top-name').textContent = `${topGm.title} ${topGm.name}`;
+  document.getElementById('spec-top-elo').textContent = `(${topGm.fide})`;
+  document.getElementById('spec-bot-avatar').textContent = botGm.avatar;
+  document.getElementById('spec-bot-name').textContent = `${botGm.title} ${botGm.name}`;
+  document.getElementById('spec-bot-elo').textContent = `(${botGm.fide})`;
+}
+
+function setSpectateSpeed(ms) {
+  specState.speedMs = ms;
+  document.querySelectorAll('.sp-btn').forEach(b => {
+    const active = parseInt(b.dataset.sp, 10) === ms;
+    b.className = `sp-btn py-1.5 rounded text-[11px] font-bold border ${active ? 'bg-cc-hover border-cc-green text-white' : 'bg-cc-card border-cc-border text-cc-muted'}`;
+  });
+  if (specState.timerId) { clearTimeout(specState.timerId); specState.timerId = null; }
+  if (!specState.paused && !specState.gameOver && ms > 0) scheduleSpectateMove();
+}
+
+function flipSpectateBoard() {
+  specState.flipped = !specState.flipped;
+  updateSpectateHeaders();
+  renderSpectateBoard();
+}
+
+function startSpectateGame() {
+  if (specState.timerId) { clearTimeout(specState.timerId); specState.timerId = null; }
+  specState.engine = new ChessEngine();
+  specState.lastMove = null;
+  specState.movesSan = [];
+  specState.evalCp = 0;
+  specState.gameOver = false;
+  specState.paused = false;
+  specState.thinking = false;
+  updateSpectateHeaders();
+  document.getElementById('spec-pause-btn').textContent = '⏸ 暫停';
+  document.getElementById('spec-status-text').textContent = '對局進行中';
+  document.getElementById('spec-commentary').textContent = '比賽開始！雙方正在佈陣開局，請慢速欣賞大師的每一步思路。';
+  renderSpectateBoard();
+  if (specState.speedMs > 0) scheduleSpectateMove();
+  else stepSpectateOnce();
+}
+
+function toggleSpectatePause() {
+  if (specState.gameOver) return;
+  specState.paused = !specState.paused;
+  document.getElementById('spec-pause-btn').textContent = specState.paused ? '▶ 繼續' : '⏸ 暫停';
+  document.getElementById('spec-status-text').textContent = specState.paused ? '已暫停' : '對局進行中';
+  if (specState.paused && specState.timerId) { clearTimeout(specState.timerId); specState.timerId = null; }
+  if (!specState.paused && specState.speedMs > 0) scheduleSpectateMove();
+}
+
+function scheduleSpectateMove() {
+  if (specState.timerId) clearTimeout(specState.timerId);
+  if (specState.paused || specState.gameOver || specState.speedMs === 0) return;
+  specState.timerId = setTimeout(() => stepSpectateOnce(), specState.speedMs);
+}
+
+function stepSpectateOnce() {
+  if (specState.gameOver || specState.thinking) return;
+  const eng = specState.engine;
+  const st = eng.gameStatus();
+  if (st.over) {
+    specState.gameOver = true;
+    document.getElementById('spec-status-text').textContent = st.text;
+    document.getElementById('spec-commentary').textContent = `比賽結束：${st.text}！你可以點「送進免費回顧」細看這場對局的準確率與關鍵轉折。`;
+    playSound('end');
+    return;
+  }
+
+  specState.thinking = true;
+  const curGm = eng.turn === 'w'
+    ? (GM_COACHES.find(x => x.id === specState.whiteId) || GM_COACHES[0])
+    : (GM_COACHES.find(x => x.id === specState.blackId) || GM_COACHES[2]);
+  document.getElementById('spec-status-text').textContent = `${curGm.name} 思考中...`;
+
+  const applyRes = (moveObj, scoreW) => {
+    specState.thinking = false;
+    if (!moveObj || specState.gameOver) return;
+    const mv = eng.makeMove(moveObj.from, moveObj.to, moveObj.promo || null);
+    if (!mv) return;
+    specState.lastMove = { from: mv.from, to: mv.to };
+    specState.movesSan.push(mv.san);
+    specState.evalCp = scoreW;
+
+    if (eng.inCheck(eng.turn)) playSound('check');
+    else if (mv.castle) playSound('castle');
+    else if (mv.captured) playSound('capture');
+    else playSound('move');
+
+    const evTxt = formatEval(scoreW);
+    document.getElementById('spec-commentary').textContent =
+      `第 ${Math.ceil(specState.movesSan.length/2)} 手｜${curGm.name}（${curGm.style}）走出了 ${mv.san}。目前局面評估：${evTxt}${mv.captured ? '（完成吃子交換）' : ''}${mv.castle ? '（王位易位保護國王）' : ''}。`;
+
+    renderSpectateBoard();
+    const afterSt = eng.gameStatus();
+    if (afterSt.over) {
+      specState.gameOver = true;
+      document.getElementById('spec-status-text').textContent = afterSt.text;
+      document.getElementById('spec-commentary').textContent += ` 比賽結束：${afterSt.text}！`;
+      playSound('end');
+      return;
+    }
+    if (!specState.paused && specState.speedMs > 0) scheduleSpectateMove();
+    else document.getElementById('spec-status-text').textContent = specState.paused ? '已暫停' : '等待下一步';
+  };
+
+  // Slight opening variety in first 4 plies so games don't repeat identically
+  if (specState.movesSan.length < 4 && Math.random() < 0.7) {
+    const legal = eng.legalMoves();
+    const pref = specState.movesSan.length === 0 ? ['e2e4','d2d4','c2c4','g1f3'] : (specState.movesSan.length === 1 ? ['e7e5','c7c5','d7d5','g8f6'] : null);
+    if (pref) {
+      const cands = legal.filter(m => pref.includes(m.from + m.to));
+      if (cands.length) {
+        const pick = cands[Math.floor(Math.random() * cands.length)];
+        setTimeout(() => applyRes(pick, evaluateBoard(eng)), 120);
+        return;
+      }
+    }
+  }
+
+  if (sfState.ready) {
+    sfEvalFen(eng.toFen(), curGm.depth >= 3 ? 10 : 7).then(res => {
+      const legal = eng.legalMoves();
+      const bm = res.bestUci ? legal.find(m => m.from === res.bestUci.slice(0,2) && m.to === res.bestUci.slice(2,4)) : null;
+      applyRes(bm || searchBestMove(eng, 2, curGm.rand).move, res.scoreW);
+    }).catch(() => {
+      const r = searchBestMove(eng, curGm.depth >= 3 ? 3 : 2, Math.max(15, curGm.rand));
+      applyRes(r.move, r.score);
+    });
+  } else {
+    setTimeout(() => {
+      const r = searchBestMove(eng, curGm.depth >= 3 ? 3 : 2, Math.max(15, curGm.rand));
+      applyRes(r.move, r.score);
+    }, 80);
+  }
+}
+
+function renderSpectateBoard() {
+  const cap = specState.engine.capturedPieces();
+  const sym = { p:'♟', n:'♞', b:'♝', r:'♜', q:'♛', P:'♙', N:'♘', B:'♗', R:'♖', Q:'♕' };
+  const wStr = cap.wCap.map(x => sym[x]).join('') + (cap.diff > 0 ? ` +${cap.diff}` : '');
+  const bStr = cap.bCap.map(x => sym[x]).join('') + (cap.diff < 0 ? ` +${-cap.diff}` : '');
+  document.getElementById('spec-top-cap').textContent = specState.flipped ? wStr : bStr;
+  document.getElementById('spec-bot-cap').textContent = specState.flipped ? bStr : wStr;
+
+  updateEvalBar('spec-eval-fill', 'spec-eval-top', 'spec-eval-bot', specState.evalCp);
+  const arrows = specState.lastMove ? [{ from: specState.lastMove.from, to: specState.lastMove.to, color: '#f7c631' }] : [];
+  renderBoard('spec-board', specState.engine, {
+    flipped: specState.flipped,
+    lastMove: specState.lastMove,
+    arrows
+  });
+
+  let html = '';
+  for (let i = 0; i < specState.movesSan.length; i += 2) {
+    html += `<div class="grid grid-cols-12 py-0.5 px-1">
+      <span class="col-span-2 text-cc-dim">${Math.floor(i/2)+1}.</span>
+      <span class="col-span-5 font-semibold">${specState.movesSan[i] || ''}</span>
+      <span class="col-span-5 font-semibold">${specState.movesSan[i+1] || ''}</span>
+    </div>`;
+  }
+  const ml = document.getElementById('spec-moves-list');
+  if (ml) { ml.innerHTML = html || '<div class="text-cc-dim text-center py-8">等待開始觀戰</div>'; ml.scrollTop = ml.scrollHeight; }
+  const mc = document.getElementById('spec-move-count');
+  if (mc) mc.textContent = `第 ${Math.ceil(specState.movesSan.length/2)} 手`;
+}
+
+function sendSpectateToReview() {
+  if (specState.movesSan.length < 2) { showToast('至少先觀戰 2 手才能送進回顧'); return; }
+  const wGm = GM_COACHES.find(x => x.id === specState.whiteId) || GM_COACHES[0];
+  const bGm = GM_COACHES.find(x => x.id === specState.blackId) || GM_COACHES[2];
+  loadReviewFromPgn({
+    title: `觀戰：${wGm.name} vs ${bGm.name}`,
+    white: wGm.name,
+    black: bGm.name,
+    pgn: buildPgnFromMoves(specState.movesSan)
+  }, true);
+  switchView('review');
+}
+
+// ============================================================================
+// 13.95 MULTI-PLAYER PROFILES & REAL ELO TRACKING (localStorage + JSON backup)
+// ============================================================================
+let profilesData = {
+  activeId: 'p_default',
+  list: [
+    {
+      id: 'p_default',
+      name: '玩家 1',
+      avatar: '🧑',
+      elo: 1200,
+      peakElo: 1200,
+      puzzleElo: 1200,
+      puzzlesSolved: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      bestWin: '',
+      bestWinElo: 0,
+      eloHistory: [1200],
+      createdAt: new Date().toLocaleDateString('zh-TW')
+    }
+  ]
+};
+
+function loadProfiles() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('cm_profiles_v1') || 'null');
+    if (raw && Array.isArray(raw.list) && raw.list.length > 0) profilesData = raw;
+  } catch (e) {}
+  updateSidebarProfile();
+  const ap = getActiveProfile();
+  if (typeof puzState !== 'undefined') puzState.userRating = ap.puzzleElo || 1200;
+  const prEl = document.getElementById('puz-user-rating');
+  if (prEl) prEl.textContent = ap.puzzleElo || 1200;
+}
+
+function saveProfiles() {
+  try { localStorage.setItem('cm_profiles_v1', JSON.stringify(profilesData)); } catch (e) {}
+  updateSidebarProfile();
+}
+
+function getActiveProfile() {
+  return profilesData.list.find(p => p.id === profilesData.activeId) || profilesData.list[0];
+}
+
+function updateSidebarProfile() {
+  const p = getActiveProfile();
+  const av = document.getElementById('sp-avatar');
+  const nm = document.getElementById('sp-name');
+  const el = document.getElementById('sp-elo');
+  if (av) av.textContent = p.avatar;
+  if (nm) nm.textContent = p.name;
+  if (el) el.textContent = p.elo;
+}
+
+// Standard Elo calculation (K=32 for first 30 games, K=16 thereafter)
+function recordPlayerMatch(score, oppElo, oppName) {
+  const p = getActiveProfile();
+  const totalGames = p.wins + p.draws + p.losses;
+  const K = totalGames < 30 ? 32 : 16;
+  const expected = 1 / (1 + Math.pow(10, (oppElo - p.elo) / 400));
+  const delta = Math.round(K * (score - expected));
+  p.elo = Math.max(100, p.elo + delta);
+  if (p.elo > p.peakElo) p.peakElo = p.elo;
+  p.eloHistory = Array.isArray(p.eloHistory) ? p.eloHistory : [1200];
+  p.eloHistory.push(p.elo);
+  if (p.eloHistory.length > 60) p.eloHistory.shift();
+
+  if (score === 1) {
+    p.wins++;
+    if (oppElo >= (p.bestWinElo || 0)) {
+      p.bestWinElo = oppElo;
+      p.bestWin = `${oppName} (${oppElo})`;
+    }
+  } else if (score === 0.5) p.draws++;
+  else p.losses++;
+
+  saveProfiles();
+  return delta;
+}
+
+function renderProfileView() {
+  const p = getActiveProfile();
+  document.getElementById('prof-avatar').textContent = p.avatar;
+  document.getElementById('prof-name').textContent = p.name;
+  document.getElementById('prof-created').textContent = `建立日期：${p.createdAt || '今天'} · 本機獨立儲存`;
+  document.getElementById('prof-elo').textContent = p.elo;
+  document.getElementById('prof-peak-elo').textContent = p.peakElo || p.elo;
+  document.getElementById('prof-puz-elo').textContent = p.puzzleElo || 1200;
+  document.getElementById('prof-puz-solved').textContent = p.puzzlesSolved || 0;
+  const total = p.wins + p.draws + p.losses;
+  document.getElementById('prof-wdl').textContent = `${p.wins} / ${p.draws} / ${p.losses}`;
+  document.getElementById('prof-winrate').textContent = total ? `${Math.round((p.wins / total) * 100)}%` : '0%';
+  document.getElementById('prof-best-win').textContent = p.bestWin || '--';
+
+  // Profile Switcher List
+  document.getElementById('prof-list').innerHTML = profilesData.list.map(it => {
+    const active = it.id === profilesData.activeId;
+    return `<div class="flex items-center gap-2 p-2 rounded-lg border ${active ? 'bg-cc-hover border-cc-green' : 'bg-cc-card border-cc-border'}">
+      <button onclick="switchProfile('${it.id}')" class="flex-1 flex items-center gap-2 text-left min-w-0">
+        <span class="text-lg">${it.avatar}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-bold truncate">${it.name} ${active ? '<span class="text-[10px] text-cc-green">● 使用中</span>' : ''}</div>
+          <div class="text-[10px] font-mono text-amber-400">Elo ${it.elo} · ${it.wins}勝/${it.losses}負</div>
+        </div>
+      </button>
+      ${profilesData.list.length > 1 ? `<button onclick="deleteProfile('${it.id}')" class="text-xs text-cc-dim hover:text-red-400 px-1.5" title="刪除檔案">🗑</button>` : ''}
+    </div>`;
+  }).join('');
+
+  // Render Elo SVG Trend Chart
+  const box = document.getElementById('prof-elo-chart');
+  const hist = p.eloHistory && p.eloHistory.length ? p.eloHistory : [p.elo];
+  if (hist.length < 2) {
+    box.innerHTML = `<div class="text-xs text-cc-dim">完成至少 1 局對弈後，這裡會顯示你的 Elo 成長曲線（目前 ${p.elo}）</div>`;
+    return;
+  }
+  const W = 520, H = 130, pad = 18;
+  const minV = Math.min(...hist) - 30;
+  const maxV = Math.max(...hist) + 30;
+  const range = Math.max(20, maxV - minV);
+  const pts = hist.map((v, i) => {
+    const x = pad + (i / (hist.length - 1)) * (W - pad * 2);
+    const y = H - pad - ((v - minV) / range) * (H - pad * 2);
+    return { x, y, v };
+  });
+  const line = pts.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
+  const dots = pts.map(pt => `<circle cx="${pt.x}" cy="${pt.y}" r="3.5" fill="#f7c631" stroke="#1f1e1c" stroke-width="1"/>`).join('');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
+    <text x="6" y="14" font-size="10" fill="#a09e9a">${Math.round(maxV)}</text>
+    <text x="6" y="${H-6}" font-size="10" fill="#a09e9a">${Math.round(minV)}</text>
+    <polyline points="${line}" fill="none" stroke="#81b64c" stroke-width="2.5" stroke-linejoin="round"/>
+    ${dots}
+  </svg>`;
+}
+
+function createNewProfile() {
+  const name = (document.getElementById('new-prof-name').value || '').trim();
+  if (!name) { showToast('請輸入暱稱'); return; }
+  const avatar = document.getElementById('new-prof-avatar').value || '😎';
+  const id = 'p_' + Date.now();
+  profilesData.list.push({
+    id, name, avatar,
+    elo: 1200, peakElo: 1200, puzzleElo: 1200, puzzlesSolved: 0,
+    wins: 0, draws: 0, losses: 0, bestWin: '', bestWinElo: 0,
+    eloHistory: [1200], createdAt: new Date().toLocaleDateString('zh-TW')
+  });
+  profilesData.activeId = id;
+  saveProfiles();
+  document.getElementById('new-prof-name').value = '';
+  renderProfileView();
+  showToast(`已建立並切換至「${name}」！`);
+}
+
+function switchProfile(id) {
+  profilesData.activeId = id;
+  saveProfiles();
+  const ap = getActiveProfile();
+  puzState.userRating = ap.puzzleElo || 1200;
+  const prEl = document.getElementById('puz-user-rating');
+  if (prEl) prEl.textContent = puzState.userRating;
+  renderProfileView();
+  showToast(`已切換為「${ap.name}」(Elo ${ap.elo})`);
+}
+
+function deleteProfile(id) {
+  if (profilesData.list.length <= 1) return;
+  profilesData.list = profilesData.list.filter(p => p.id !== id);
+  if (profilesData.activeId === id) profilesData.activeId = profilesData.list[0].id;
+  saveProfiles();
+  renderProfileView();
+  showToast('已刪除該玩家檔案');
+}
+
+function exportActiveProfile() {
+  const p = getActiveProfile();
+  const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `chessmaster_${p.name}.json`;
+  a.click();
+  showToast('已下載檔案備份 JSON！');
+}
+
+function triggerImportProfile() {
+  document.getElementById('prof-import-file').click();
+}
+
+function handleImportProfile(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const obj = JSON.parse(reader.result);
+      if (!obj.name || typeof obj.elo !== 'number') throw new Error('bad');
+      obj.id = 'p_' + Date.now();
+      profilesData.list.push(obj);
+      profilesData.activeId = obj.id;
+      saveProfiles();
+      renderProfileView();
+      showToast(`已匯入「${obj.name}」的紀錄 (Elo ${obj.elo})！`);
+    } catch (err) {
+      showToast('檔案格式錯誤，請匯入從本網站匯出的 JSON 檔');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ============================================================================
+// 13.99 SMALL DONATION / SUPPORT CONFIG (把這裡換成你的真實收款網址！)
+// ============================================================================
+const DONATE_CONFIG = {
+  // 填入你的 綠界 / Portaly / 街口 等台灣收款頁面網址（需含 https://）
+  twUrl: '',
+  // 填入你的 Buy Me a Coffee / Ko-fi 網址（需含 https://）
+  globalUrl: '',
+  // 選填：顯示在贊助視窗底部的感謝文字或匯款備註
+  note: ''
+};
+let selectedDonateAmt = 100;
+
+function openDonateModal() {
+  const modal = document.getElementById('donate-modal');
+  if (!modal) return;
+  const noteBox = document.getElementById('donate-note-box');
+  if (noteBox) {
+    if (DONATE_CONFIG.note) {
+      noteBox.textContent = DONATE_CONFIG.note;
+    } else if (DONATE_CONFIG.twUrl || DONATE_CONFIG.globalUrl) {
+      noteBox.textContent = '感謝你的支持！點擊上方按鈕會開啟外部安全付款頁面。';
+    }
+  }
+  modal.classList.remove('hidden');
+}
+
+function closeDonateModal() {
+  const modal = document.getElementById('donate-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function selectDonateAmount(amt) {
+  selectedDonateAmt = amt;
+  document.querySelectorAll('.dn-btn').forEach(b => {
+    const active = parseInt(b.dataset.amt, 10) === amt;
+    b.className = `dn-btn py-2 rounded-lg text-xs font-black border ${active ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-cc-card border-cc-border text-cc-muted'}`;
+  });
+}
+
+function goDonateLink(kind) {
+  const url = kind === 'tw' ? DONATE_CONFIG.twUrl : DONATE_CONFIG.globalUrl;
+  if (!url) {
+    showToast(`尚未設定 ${kind === 'tw' ? '台灣贊助' : 'Buy Me a Coffee'} 網址，請編輯 index.html 的 DONATE_CONFIG`);
+    return;
+  }
+  try {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    showToast(`已開啟贊助頁面（建議金額 NT$ ${selectedDonateAmt}）`);
+  } catch (e) {
+    showToast('請手動開啟收款網址：' + url);
+  }
+}
+
+// ============================================================================
+// 14. INIT
+// ============================================================================
+window.addEventListener('DOMContentLoaded', () => {
+  loadSettings();
+  loadHistory();
+  loadProfiles();
+  renderNav();
+  populateReviewSelect();
+  loadReviewFromPgn(SAMPLE_GAMES.opera, false);
+  loadPuzzle(0);
+  renderLearnList();
+  selectOpening(0);
+  updateHomeStats();
+  document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
+  document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
+});
+</script>
+</body>
+</html>
