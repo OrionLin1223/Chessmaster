@@ -4491,7 +4491,10 @@ function onOnlineConnected(myColor, transport) {
 function handleOnlineData(data) {
   if (!data || typeof data !== 'object') return;
   if (!onlineTokenOk(data)) return;
+  if (onlineState.peerSenderId && data.senderId && data.senderId !== onlineState.peerSenderId && data.type !== 'init') return;
+  if (!onlineState.peerSenderId && data.senderId && (data.type === 'hello' || data.type === 'init')) onlineState.peerSenderId = data.senderId;
   if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
+        if (!onlineState.peerSenderId && data.senderId) onlineState.peerSenderId = data.senderId;
   const senderColor = playState.playerColor === 'w' ? 'b' : 'w';
   if (data.type === 'hello') {
     return;
@@ -4607,6 +4610,7 @@ function activateRelayFallback(brokerIdx) {
       if (onlineState.isHost) {
         if (!onlineTokenOk(data)) return;
         if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
+        if (!onlineState.peerSenderId && data.senderId) onlineState.peerSenderId = data.senderId;
         if (!onlineState.connected) { onlineState.relayKind = 'mqtt'; onOnlineConnected('w', 'relay'); }
         else if (onlineState.transport === 'relay') {
           sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
@@ -4678,6 +4682,7 @@ function activateNtfyRelay() {
       if (onlineState.isHost) {
         if (!onlineTokenOk(data)) return;
         if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
+        if (!onlineState.peerSenderId && data.senderId) onlineState.peerSenderId = data.senderId;
         if (!onlineState.connected) { onlineState.relayKind = 'ntfy'; onOnlineConnected('w', 'relay'); }
         else if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
           sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
@@ -4777,6 +4782,7 @@ function leaveOnlineRoom(notify = true) {
   onlineState.connected = false;
   onlineState.everConnected = false;
   onlineState.hostSenderId = '';
+  onlineState.peerSenderId = '';
   onlineState.roomCode = '';
   onlineState.roomToken = '';
   onlineState.peerHasToken = false;
@@ -4855,6 +4861,7 @@ function applyTurnCode() {
     playState.gameOver = false;
     playState.settled = false;
     playState.clockPaused = false;
+    onlineState.everConnected = false; // switched to turn-code backup: board playable again
     playState.runId++;
     try { playState.profileId = getActiveProfile().id; } catch (e) {}
     playState.playerColor = eng.turn;
