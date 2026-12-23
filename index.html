@@ -3771,7 +3771,7 @@ function handleOnlineData(data) {
 }
 
 function sendOnline(msg) {
-  const payload = Object.assign({}, msg, { from: onlineState.clientId });
+  const payload = Object.assign({}, msg, { senderId: onlineState.clientId });
   if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
     publishNtfy(payload);
     return;
@@ -3789,7 +3789,7 @@ function sendOnline(msg) {
 
 function publishRelay(msg) {
   if (onlineState.mqtt && onlineState.mqtt.connected) {
-    const payload = Object.assign({}, msg, { from: onlineState.clientId });
+    const payload = Object.assign({}, msg, { senderId: onlineState.clientId });
     try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
   }
 }
@@ -3813,7 +3813,7 @@ function activateRelayFallback(brokerIdx) {
       reconnectPeriod: 3000,
       will: {
         topic: onlineState.mqttTopic,
-        payload: JSON.stringify({ type: 'bye', from: onlineState.clientId }),
+        payload: JSON.stringify({ type: 'bye', senderId: onlineState.clientId }),
         qos: 1
       }
     });
@@ -3838,7 +3838,7 @@ function activateRelayFallback(brokerIdx) {
   client.on('message', (topic, payload) => {
     let data;
     try { data = JSON.parse(payload.toString()); } catch (e) { return; }
-    if (!data || data.from === onlineState.clientId) return;
+    if (!data || data.senderId === onlineState.clientId || (data.type !== 'move' && data.from === onlineState.clientId)) return;
     if (data.type === 'relay-join') {
       if (onlineState.isHost) {
         if (!onlineState.connected) { onlineState.relayKind = 'mqtt'; onOnlineConnected('w', 'relay'); }
@@ -3898,7 +3898,7 @@ function activateNtfyRelay() {
   setDiag('中繼B', '連線中');
   es.onopen = () => {
     setDiag('中繼B', '就緒');
-    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', from: onlineState.clientId });
+    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', senderId: onlineState.clientId });
   };
   es.onerror = () => setDiag('中繼B', '錯誤/重連中');
   es.onmessage = ev => {
@@ -3906,7 +3906,7 @@ function activateNtfyRelay() {
     try { envelope = JSON.parse(ev.data); } catch (e) { return; }
     if (!envelope || envelope.event !== 'message' || !envelope.message) return;
     try { data = JSON.parse(envelope.message); } catch (e) { return; }
-    if (!data || data.from === onlineState.clientId) return;
+    if (!data || data.senderId === onlineState.clientId || (data.type !== 'move' && data.from === onlineState.clientId)) return;
     setDiag('中繼B收到', data.type);
     if (data.type === 'relay-join') {
       if (onlineState.isHost) {
@@ -3919,7 +3919,7 @@ function activateNtfyRelay() {
     }
     if (data.type === 'relay-host') {
       if (!onlineState.isHost && !onlineState.connected) {
-        publishNtfy({ type: 'relay-join', from: onlineState.clientId });
+        publishNtfy({ type: 'relay-join', senderId: onlineState.clientId });
       }
       return;
     }
