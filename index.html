@@ -965,7 +965,7 @@ tailwind.config = {
             <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
               <h2 class="text-lg font-black mb-1">開局百科與核心原則</h2>
               <p class="text-xs text-cc-muted mb-3">選擇常見開局並逐步演練，了解每一手背後的目的。</p>
-              <div class="flex flex-col gap-2" id="learn-op-list"></div>
+              <div class="flex flex-col gap-2 max-h-[420px] overflow-y-auto pr-1" id="learn-op-list"></div>
             </div>
             <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
               <div class="text-xs font-bold text-cc-green mb-1">開局解析</div>
@@ -2364,7 +2364,19 @@ const OPENINGS = [
     eco: 'C45',
     moves: ['e4','e5','Nf3','Nc6','d4','exd4','Nxd4'],
     desc: '白方第三步就打開中心，局面立刻變得開放尖銳。卡斯帕羅夫用它打卡爾波夫，適合喜歡主動進攻的人。'
-  }
+  },
+  { id:'dutch', name:'荷蘭防禦 (Dutch Defense)', eco:'A80', moves:['d4','f5','g3','Nf6','Bg2','e6'], desc:'黑方第一步 f5 控制 e4，準備王翼進攻。局面不對稱、勝負分明，但國王位置較暴露，要小心。' },
+  { id:'pirc', name:'皮爾茨防禦 (Pirc Defense)', eco:'B07', moves:['e4','d6','d4','Nf6','Nc3','g6'], desc:'黑方先讓白方建中心，再用 g6 主教長斜線反擊，跟王翼印度同家族。彈性大、陷阱多。' },
+  { id:'alekhine', name:'阿廖欣防禦 (Alekhine Defense)', eco:'B02', moves:['e4','Nf6','e5','Nd5','d4','d6'], desc:'黑方故意用騎士引誘白兵前進，再反擊過度推進的兵鏈。前世界冠軍阿廖欣的招牌挑釁戰術。' },
+  { id:'slav', name:'斯拉夫防禦 (Slav Defense)', eco:'D10', moves:['d4','d5','c4','c6','Nf3','Nf6'], desc:'黑方用 c6 支撐 d5，主教不被關住，是對抗后翼棄兵最穩的選擇之一，頂尖賽事常客。' },
+  { id:'catalan', name:'卡塔蘭開局 (Catalan Opening)', eco:'E01', moves:['d4','Nf6','c4','e6','g3','d5','Bg2'], desc:'白方 g3、Bg2 長斜線主教壓制全盤，結合后翼棄兵與側翼控制。卡爾森和克拉姆尼克的最愛。' },
+  { id:'reti', name:'列蒂開局 (Réti Opening)', eco:'A09', moves:['Nf3','d5','c4','e6','g3','Nf6'], desc:'白方先出騎士不急著佔中心，靈活轉入多種結構。超現代主義的代表作。' },
+  { id:'nimzo', name:'尼姆佐-印度防禦 (Nimzo-Indian)', eco:'E20', moves:['d4','Nf6','c4','e6','Nc3','Bb4'], desc:'黑方主教牽制 c3 騎士，間接控制 e4 中心。被認為是黑方對 1.d4 最好的防禦之一。' },
+  { id:'grunfeld', name:'格林菲爾德防禦 (Grünfeld)', eco:'D70', moves:['d4','Nf6','c4','g6','Nc3','d5'], desc:'黑方讓白方建大中心，再用 d5 和長斜線主教爆破它。局面尖銳，計算量大。' },
+  { id:'petrov', name:'俄羅斯防禦 (Petrov Defense)', eco:'C42', moves:['e4','e5','Nf3','Nf6'], desc:'黑方不守 e5 兵，直接反擊 e4。以和棋率高聞名，頂尖棋手想穩住局面時常用。' },
+  { id:'philidor', name:'菲利多防禦 (Philidor Defense)', eco:'C41', moves:['e4','e5','Nf3','d6','d4','exd4'], desc:'黑方 d6 守住 e5，結構穩固但空間較小。簡單好學，適合初學者當黑方武器。' },
+  { id:'evans', name:'伊凡斯棄兵 (Evans Gambit)', eco:'C51', moves:['e4','e5','Nf3','Nc6','Bc4','Bc5','b4'], desc:'白方棄 b 兵換取中心和出子速度，浪漫主義時代的經典。卡斯帕羅夫曾用它擊敗阿南德。' },
+  { id:'kingsgambit', name:'國王棄兵 (King\'s Gambit)', eco:'C30', moves:['e4','e5','f4','exf4','Nf3'], desc:'最古老的棄兵開局之一，白方棄 f 兵打開 f 線攻王。費雪寫過專文說它「被駁倒了」，但業餘賽場依然殺傷力十足。' }
 ];
 
 // ============================================================================
