@@ -431,6 +431,7 @@ tailwind.config = {
                     <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
                     <span id="online-wait-text">正在建立房間...</span>
                   </div>
+                  <div id="online-diag" class="text-[10px] text-cc-dim font-mono"></div>
                   <div class="flex items-center justify-between">
                     <div>
                       <div class="text-[10px] text-cc-muted">房間代碼</div>
@@ -3528,6 +3529,12 @@ function setOnlineBadge(text, colorCls) {
   el.className = `text-[10px] px-2 py-0.5 rounded-full font-bold ${colorCls}`;
 }
 
+const diagState = {};
+function setDiag(key, val) {
+  diagState[key] = val;
+  const el = document.getElementById('online-diag');
+  if (el) el.textContent = Object.keys(diagState).map(k => k + ':' + diagState[k]).join(' · ');
+}
 function setWaitStatus(text, dotCls, textCls) {
   const t = document.getElementById('online-wait-text');
   const wrap = document.getElementById('online-wait-status');
@@ -3622,6 +3629,7 @@ function hostOnlineRoom(retry) {
     const peer = new Peer('chessmaster-tw-' + code.toLowerCase(), PEER_ICE_CONFIG);
     onlineState.peer = peer;
     peer.on('open', () => {
+      setDiag('P2P', '信令就緒');
       setWaitStatus('⏳ 正在等待對方加入... 把連結或 QR Code 傳給朋友');
       showToast(`房間 ${code} 已建立！傳連結或 QR Code 給朋友即可`);
     });
@@ -3638,6 +3646,7 @@ function hostOnlineRoom(retry) {
       }
     });
     peer.on('error', err => {
+      setDiag('P2P', '錯誤 ' + (err && err.type ? err.type : ''));
       if (err && err.type === 'unavailable-id' && !retry) {
         hostOnlineRoom(true);
         return;
@@ -3684,6 +3693,7 @@ function joinOnlineRoom(codeArg) {
     const peer = new Peer(PEER_ICE_CONFIG);
     onlineState.peer = peer;
     peer.on('open', () => {
+      setDiag('P2P', '信令就緒');
       const attempt = () => {
         const conn = peer.connect('chessmaster-tw-' + raw.toLowerCase(), { reliable: true });
         onlineState.conn = conn;
@@ -3698,6 +3708,7 @@ function joinOnlineRoom(codeArg) {
       }, 8000);
     });
     peer.on('error', err => {
+      setDiag('P2P', '錯誤 ' + (err && err.type ? err.type : ''));
       if (onlineState.connected) return;
       clearTimeout(onlineState.joinTimer);
       setOnlineBadge('找不到房間 / 受阻', 'bg-red-900/60 text-red-200');
@@ -3809,8 +3820,10 @@ function activateRelayFallback(brokerIdx) {
   } catch (e) { return; }
   onlineState.mqtt = client;
   let everConnected = false;
+  setDiag('中繼A', '連線中');
   client.on('connect', () => {
     everConnected = true;
+    setDiag('中繼A', '就緒');
     client.subscribe(onlineState.mqttTopic, { qos: 1 }, () => {
       publishRelay({ type: onlineState.isHost ? 'relay-host' : 'relay-join' });
     });
@@ -3835,6 +3848,7 @@ function activateRelayFallback(brokerIdx) {
     handleOnlineData(data);
   });
   client.on('error', () => {
+    setDiag('中繼A', '錯誤');
     if (!everConnected && onlineState.mqtt === client) {
       try { client.end(true); } catch (e) {}
       onlineState.mqtt = null;
@@ -3866,9 +3880,12 @@ function activateNtfyRelay() {
   let es;
   try { es = new EventSource(ntfyTopicUrl() + '/sse'); } catch (e) { return; }
   onlineState.ntfy = es;
+  setDiag('中繼B', '連線中');
   es.onopen = () => {
+    setDiag('中繼B', '就緒');
     publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', from: onlineState.clientId });
   };
+  es.onerror = () => setDiag('中繼B', '錯誤/重連中');
   es.onmessage = ev => {
     let envelope, data;
     try { envelope = JSON.parse(ev.data); } catch (e) { return; }
