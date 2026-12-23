@@ -576,11 +576,12 @@ tailwind.config = {
               </div>
 
               <div class="mb-3">
-                <label class="text-[11px] font-bold text-cc-muted block mb-1">時限控制</label>
-                <div class="grid grid-cols-4 gap-1.5" id="tc-buttons">
-                  <button onclick="setTimeControl(60, 0)" data-tc="60,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">1|0 子彈</button>
-                  <button onclick="setTimeControl(180, 2)" data-tc="180,2" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">3|2 超快</button>
-                  <button onclick="setTimeControl(600, 0)" data-tc="600,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-hover border-cc-green text-white">10|0 快棋</button>
+                <label class="text-[11px] font-bold text-cc-muted block mb-1">每人思考時間</label>
+                <div class="grid grid-cols-5 gap-1.5" id="tc-buttons">
+                  <button onclick="setTimeControl(60, 0)" data-tc="60,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">1 分鐘</button>
+                  <button onclick="setTimeControl(180, 0)" data-tc="180,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">3 分鐘</button>
+                  <button onclick="setTimeControl(300, 0)" data-tc="300,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">5 分鐘</button>
+                  <button onclick="setTimeControl(600, 0)" data-tc="600,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-hover border-cc-green text-white">10 分鐘</button>
                   <button onclick="setTimeControl(0, 0)" data-tc="0,0" class="tc-btn py-1.5 rounded text-xs font-bold border bg-cc-card border-cc-border text-cc-muted">無限時</button>
                 </div>
               </div>
