@@ -202,7 +202,7 @@ tailwind.config = {
       <span class="font-black text-base tracking-tight">Chess<span class="text-cc-green">Master</span></span>
     </div>
     <div class="flex items-center gap-2">
-      <button onclick="openDonateModal()" class="px-2.5 py-1.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold" title="贊助支持">☕</button>
+      <button onclick="openDonateModal()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-black shadow" title="贊助支持">☕ 請喝咖啡</button>
       <button onclick="toggleMute()" id="mute-btn-mobile" class="p-2 rounded bg-cc-hover text-xs font-bold" title="音效開關">🔊</button>
       <button onclick="toggleMobileMenu()" class="p-2 rounded bg-cc-hover text-sm font-bold">選單</button>
     </div>
@@ -237,12 +237,13 @@ tailwind.config = {
       </div>
     </button>
 
+    <button onclick="openDonateModal()" class="mb-3 w-full py-3 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-sm font-black flex items-center justify-center gap-1.5 shadow transition">
+      <span>☕</span> <span>請我喝杯咖啡</span>
+    </button>
+
     <nav id="desktop-nav-list" class="flex flex-col gap-1 flex-1"></nav>
 
     <div class="mt-auto pt-3 border-t border-cc-border flex flex-col gap-2">
-      <button onclick="openDonateModal()" class="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-xs font-black flex items-center justify-center gap-1.5 transition">
-        <span>☕</span> <span>請我喝杯咖啡</span>
-      </button>
       <div class="flex items-center justify-between px-2 text-xs text-cc-muted">
         <span>音效</span>
         <button onclick="toggleMute()" id="mute-btn-desktop" class="px-2 py-1 rounded bg-cc-hover text-white font-bold">🔊 開啟</button>
@@ -286,6 +287,9 @@ tailwind.config = {
                 <button onclick="switchView('review')" class="btn-sec py-3.5 px-5 text-base flex items-center justify-center gap-3 border border-cc-green/40">
                   <span>💎</span> <span>免費對局回顧</span>
                   <span class="text-[10px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">FREE</span>
+                </button>
+                <button onclick="openDonateModal()" class="py-3.5 px-5 text-base font-black rounded-lg bg-amber-500 hover:bg-amber-400 text-black shadow flex items-center justify-center gap-3 transition">
+                  <span>☕</span> <span>請我喝杯咖啡，支持 ChessMaster</span>
                 </button>
                 <div class="grid grid-cols-2 gap-3 mt-1">
                   <button onclick="switchView('puzzles')" class="btn-sec py-2.5 px-3 text-sm flex items-center justify-center gap-2">
