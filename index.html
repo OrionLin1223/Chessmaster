@@ -7,6 +7,7 @@
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 tailwind.config = {
   theme: {
@@ -993,7 +994,7 @@ tailwind.config = {
       <footer class="mt-10 border-t border-cc-border pt-4 pb-2 text-[11px] leading-relaxed text-cc-dim">
         <p>ChessMaster 為個人開發的免費西洋棋工具，與 Chess.com、Lichess 等平台無隸屬或合作關係；文中提及之名稱僅供說明棋譜來源。</p>
         <p class="mt-1.5">對局分析使用開源引擎 <a href="https://github.com/official-stockfish/Stockfish" target="_blank" rel="noopener noreferrer" class="underline hover:text-cc-muted">Stockfish</a>（<a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-cc-muted">GNU GPL v3</a> 授權，原始碼見連結）。</p>
-        <p class="mt-1.5">隱私說明：本站不需註冊帳號；設定、對局紀錄與 Elo 檔案僅儲存在你瀏覽器的 localStorage，不會上傳至本站伺服器。線上對弈使用 PeerJS 點對點連線，連線過程中對手可能得知你的 IP 位址，請勿與陌生人分享對弈代碼以外的個人資訊。</p>
+        <p class="mt-1.5">隱私說明：本站不需註冊帳號；設定、對局紀錄與 Elo 檔案僅儲存在你瀏覽器的 localStorage，不會上傳至本站伺服器。線上對弈優先使用 PeerJS 點對點連線（對手可能得知你的 IP 位址）；若網路阻擋直連，會改用公開中繼伺服器轉傳棋步訊息。請勿與陌生人分享對弈代碼以外的個人資訊。</p>
         <p class="mt-1.5">贊助說明：贊助為自願支持網站開發與維護，不提供商品、會員資格或其他對價權益；付款由 Portaly 處理並開立發票。</p>
       </footer>
 
@@ -2456,8 +2457,8 @@ function executePlayMove(from, to, promo, fromRemote = false) {
   if (activeCoach && !fromRemote && prevTurn === playState.playerColor) {
     setTimeout(() => evaluateCoachFeedback(fenBeforeMove, fenAfterMove, mv, prevTurn), 40);
   }
-  if (!fromRemote && playState.mode === 'online' && onlineState.conn && onlineState.connected) {
-    try { onlineState.conn.send({ type: 'move', from, to, promo: promo || null, wTime: playState.wTime, bTime: playState.bTime }); } catch (e) {}
+  if (!fromRemote && playState.mode === 'online' && onlineState.connected) {
+    sendOnline({ type: 'move', from, to, promo: promo || null, wTime: playState.wTime, bTime: playState.bTime });
   }
   if (prevTurn === 'w') playState.wTime += playState.tcInc;
   else playState.bTime += playState.tcInc;
@@ -2591,8 +2592,8 @@ function resignPlayGame() {
     return;
   }
   const loser = (playState.mode === 'bot' || playState.mode === 'online') ? playState.playerColor : playState.engine.turn;
-  if (playState.mode === 'online' && onlineState.conn && onlineState.connected) {
-    try { onlineState.conn.send({ type: 'resign', loser }); } catch (e) {}
+  if (playState.mode === 'online' && onlineState.connected) {
+    sendOnline({ type: 'resign', loser });
   }
   finishPlayGame(loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', loser === 'w' ? '0-1' : '1-0');
 }
@@ -3511,7 +3512,11 @@ let onlineState = {
   leaving: false,
   joinTimer: null,
   rematchPending: false,
-  rematchIncoming: false
+  rematchIncoming: false,
+  mqtt: null,
+  mqttTopic: '',
+  clientId: '',
+  transport: ''
 };
 
 function setOnlineBadge(text, colorCls) {
@@ -3608,6 +3613,7 @@ function hostOnlineRoom(retry) {
   setOnlineBadge('等待朋友加入...', 'bg-amber-900/60 text-amber-200');
   renderInvitePanel(code);
   setWaitStatus('正在建立房間...');
+  activateRelayFallback();
 
   try {
     const peer = new Peer('chessmaster-tw-' + code.toLowerCase(), PEER_ICE_CONFIG);
@@ -3660,6 +3666,7 @@ function joinOnlineRoom(codeArg) {
   setOnlineBadge('連線中...', 'bg-amber-900/60 text-amber-200');
   renderInvitePanel(raw);
   setWaitStatus(`⏳ 正在加入朋友的房間 ${raw}...`);
+  activateRelayFallback();
 
   onlineState.joinTimer = setTimeout(() => {
     if (!onlineState.connected) {
@@ -3699,53 +3706,146 @@ function joinOnlineRoom(codeArg) {
   }
 }
 
+function onOnlineConnected(myColor, transport) {
+  if (onlineState.connected) return;
+  clearTimeout(onlineState.joinTimer);
+  onlineState.connected = true;
+  onlineState.transport = transport;
+  hideDisconnectBanner();
+  playState.mode = 'online';
+  playState.playerColor = myColor;
+  setPlayMode('online');
+  setOnlineBadge('🟢 已連線對戰中', 'bg-cc-green/30 text-cc-green');
+  setWaitStatus(`🟢 對方已加入！你執${myColor === 'w' ? '白' : '黑'}方，對局開始`, 'bg-cc-green', 'text-cc-green');
+  showToast(`連線成功！你執${myColor === 'w' ? '白' : '黑'}方，開始對局！`);
+  startNewPlayGame();
+  if (onlineState.isHost) {
+    sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: myColor });
+  }
+}
+
+function handleOnlineData(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'init') {
+    if (!onlineState.connected) onOnlineConnected(data.hostColor === 'b' ? 'w' : 'b', onlineState.transport || 'relay');
+    playState.tcBase = data.tcBase;
+    playState.tcInc = data.tcInc;
+    playState.wTime = data.tcBase;
+    playState.bTime = data.tcBase;
+    playState.playerColor = data.hostColor === 'b' ? 'w' : 'b';
+    playState.flipped = (playState.playerColor === 'b');
+    renderPlayAll();
+  } else if (data.type === 'move') {
+    if (typeof data.wTime === 'number') playState.wTime = data.wTime;
+    if (typeof data.bTime === 'number') playState.bTime = data.bTime;
+    executePlayMove(data.from, data.to, data.promo || null, true);
+  } else if (data.type === 'resign') {
+    finishPlayGame(data.loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', data.loser === 'w' ? '0-1' : '1-0');
+  } else if (data.type === 'rematch-request') {
+    onlineState.rematchIncoming = true;
+    const btn = document.getElementById('rematch-btn');
+    if (btn) { btn.textContent = '✅ 接受再來一局（交換顏色）'; btn.disabled = false; }
+    const sub = document.getElementById('play-result-sub');
+    if (sub) sub.textContent = '對手邀請你再來一局（交換顏色），點「接受再來一局」開始。';
+    showToast('對手邀請你再來一局！');
+  } else if (data.type === 'rematch-accept') {
+    startOnlineRematch(data.acceptorColor === 'w' ? 'b' : 'w');
+  } else if (data.type === 'bye') {
+    handleOnlineDisconnect();
+  }
+}
+
+function sendOnline(msg) {
+  const payload = Object.assign({}, msg, { from: onlineState.clientId });
+  if (onlineState.transport === 'relay' && onlineState.mqtt && onlineState.mqtt.connected) {
+    try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
+    return;
+  }
+  if (onlineState.conn) {
+    try { onlineState.conn.send(payload); } catch (e) {}
+  } else if (onlineState.mqtt && onlineState.mqtt.connected) {
+    try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
+  }
+}
+
+function publishRelay(msg) {
+  if (onlineState.mqtt && onlineState.mqtt.connected) {
+    const payload = Object.assign({}, msg, { from: onlineState.clientId });
+    try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
+  }
+}
+
+// Relay fallback (public MQTT broker over WebSocket): used when WebRTC P2P
+// cannot traverse NAT/firewalls. Only tiny game messages pass through it.
+function activateRelayFallback(brokerIdx) {
+  if (onlineState.mqtt || onlineState.connected || onlineState.leaving) return;
+  if (typeof mqtt === 'undefined' || !onlineState.roomCode) return;
+  const brokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  const idx = brokerIdx || 0;
+  if (idx >= brokers.length) return;
+  onlineState.clientId = 'cm-' + Math.random().toString(36).slice(2, 10);
+  onlineState.mqttTopic = 'chessmaster-tw/' + onlineState.roomCode.toLowerCase() + '/msg';
+  let client;
+  try {
+    client = mqtt.connect(brokers[idx], {
+      clientId: onlineState.clientId,
+      clean: true,
+      connectTimeout: 8000,
+      reconnectPeriod: 3000,
+      will: {
+        topic: onlineState.mqttTopic,
+        payload: JSON.stringify({ type: 'bye', from: onlineState.clientId }),
+        qos: 1
+      }
+    });
+  } catch (e) { return; }
+  onlineState.mqtt = client;
+  let everConnected = false;
+  client.on('connect', () => {
+    everConnected = true;
+    client.subscribe(onlineState.mqttTopic, { qos: 1 }, () => {
+      publishRelay({ type: onlineState.isHost ? 'relay-host' : 'relay-join' });
+    });
+  });
+  client.on('message', (topic, payload) => {
+    let data;
+    try { data = JSON.parse(payload.toString()); } catch (e) { return; }
+    if (!data || data.from === onlineState.clientId) return;
+    if (data.type === 'relay-join') {
+      if (onlineState.isHost) {
+        if (!onlineState.connected) onOnlineConnected('w', 'relay');
+        else if (onlineState.transport === 'relay') {
+          sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
+        }
+      }
+      return;
+    }
+    if (data.type === 'relay-host') {
+      if (!onlineState.isHost && !onlineState.connected) publishRelay({ type: 'relay-join' });
+      return;
+    }
+    handleOnlineData(data);
+  });
+  client.on('error', () => {
+    if (!everConnected && onlineState.mqtt === client) {
+      try { client.end(true); } catch (e) {}
+      onlineState.mqtt = null;
+      activateRelayFallback(idx + 1);
+    }
+  });
+  client.on('close', () => {
+    if (everConnected && onlineState.transport === 'relay' && onlineState.connected && !onlineState.leaving) {
+      // Broker drop: mqtt.js auto-reconnects; only warn, don't end the game.
+      setWaitStatus('⚠ 中繼連線暫時中斷，正在自動重連...', 'bg-amber-400 animate-pulse', 'text-amber-300');
+    }
+  });
+}
+
 function setupOnlineConn(conn, myColor) {
-  conn.on('open', () => {
-    clearTimeout(onlineState.joinTimer);
-    onlineState.connected = true;
-    hideDisconnectBanner();
-    playState.mode = 'online';
-    playState.playerColor = myColor;
-    setPlayMode('online');
-    setOnlineBadge('🟢 已連線對戰中', 'bg-cc-green/30 text-cc-green');
-    setWaitStatus(`🟢 對方已加入！你執${myColor === 'w' ? '白' : '黑'}方，對局開始`, 'bg-cc-green', 'text-cc-green');
-    showToast(`連線成功！你執${myColor === 'w' ? '白' : '黑'}方，開始對局！`);
-    startNewPlayGame();
-    if (onlineState.isHost) {
-      conn.send({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: myColor });
-    }
-  });
-  conn.on('data', data => {
-    if (!data || typeof data !== 'object') return;
-    if (data.type === 'init') {
-      playState.tcBase = data.tcBase;
-      playState.tcInc = data.tcInc;
-      playState.wTime = data.tcBase;
-      playState.bTime = data.tcBase;
-      playState.playerColor = data.hostColor === 'b' ? 'w' : 'b';
-      playState.flipped = (playState.playerColor === 'b');
-      renderPlayAll();
-    } else if (data.type === 'move') {
-      if (typeof data.wTime === 'number') playState.wTime = data.wTime;
-      if (typeof data.bTime === 'number') playState.bTime = data.bTime;
-      executePlayMove(data.from, data.to, data.promo || null, true);
-    } else if (data.type === 'resign') {
-      finishPlayGame(data.loser === 'w' ? '白方認輸，黑方獲勝' : '黑方認輸，白方獲勝', data.loser === 'w' ? '0-1' : '1-0');
-    } else if (data.type === 'rematch-request') {
-      onlineState.rematchIncoming = true;
-      const btn = document.getElementById('rematch-btn');
-      if (btn) { btn.textContent = '✅ 接受再來一局（交換顏色）'; btn.disabled = false; }
-      const sub = document.getElementById('play-result-sub');
-      if (sub) sub.textContent = '對手邀請你再來一局（交換顏色），點「接受再來一局」開始。';
-      showToast('對手邀請你再來一局！');
-    } else if (data.type === 'rematch-accept') {
-      startOnlineRematch(data.acceptorColor === 'w' ? 'b' : 'w');
-    } else if (data.type === 'bye') {
-      handleOnlineDisconnect();
-    }
-  });
-  conn.on('close', () => handleOnlineDisconnect());
-  conn.on('error', () => handleOnlineDisconnect());
+  conn.on('open', () => onOnlineConnected(myColor, 'p2p'));
+  conn.on('data', data => handleOnlineData(data));
+  conn.on('close', () => { if (onlineState.transport === 'p2p') handleOnlineDisconnect(); });
+  conn.on('error', () => { if (onlineState.transport === 'p2p') handleOnlineDisconnect(); });
 }
 
 function handleOnlineDisconnect() {
@@ -3777,7 +3877,7 @@ function startOnlineRematch(myNewColor) {
 
 function requestRematch() {
   if (playState.mode !== 'online') { startNewPlayGame(); return; }
-  if (!onlineState.connected || !onlineState.conn) {
+  if (!onlineState.connected) {
     showToast('對手已離線，無法再來一局。請重新建立房間邀請朋友');
     showDisconnectBanner();
     return;
@@ -3785,13 +3885,13 @@ function requestRematch() {
   const btn = document.getElementById('rematch-btn');
   if (onlineState.rematchIncoming) {
     const myNewColor = playState.playerColor === 'w' ? 'b' : 'w';
-    try { onlineState.conn.send({ type: 'rematch-accept', acceptorColor: myNewColor }); } catch (e) {}
+    sendOnline({ type: 'rematch-accept', acceptorColor: myNewColor });
     startOnlineRematch(myNewColor);
     return;
   }
   if (onlineState.rematchPending) return;
   onlineState.rematchPending = true;
-  try { onlineState.conn.send({ type: 'rematch-request' }); } catch (e) {}
+  sendOnline({ type: 'rematch-request' });
   if (btn) { btn.textContent = '⏳ 已邀請，等待對手接受...'; btn.disabled = true; }
   showToast('已送出再來一局邀請，等待對手接受');
 }
@@ -3799,11 +3899,16 @@ function requestRematch() {
 function leaveOnlineRoom(notify = true) {
   onlineState.leaving = true;
   clearTimeout(onlineState.joinTimer);
+  if (onlineState.connected) sendOnline({ type: 'bye' });
   if (onlineState.conn) {
-    try { onlineState.conn.send({ type: 'bye' }); } catch (e) {}
     try { onlineState.conn.close(); } catch (e) {}
     onlineState.conn = null;
   }
+  if (onlineState.mqtt) {
+    try { onlineState.mqtt.end(true); } catch (e) {}
+    onlineState.mqtt = null;
+  }
+  onlineState.transport = '';
   if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (e) {} onlineState.peer = null; }
   onlineState.connected = false;
   onlineState.roomCode = '';
