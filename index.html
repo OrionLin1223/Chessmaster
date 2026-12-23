@@ -275,10 +275,10 @@ tailwind.config = {
   }
 
   /* Play view: board sized so coach bubble stays visible without scrolling */
-  #view-play .board-wrap { max-width: min(560px, calc(100dvh - 380px)); margin-left: auto; margin-right: auto; }
-  @media (max-width: 767px) { #view-play .board-wrap { max-width: min(100%, calc(100dvh - 400px)); } }
+  #view-play .board-wrap { max-width: min(640px, calc(100dvh - 235px)); margin-left: auto; margin-right: auto; }
+  @media (max-width: 767px) { #view-play .board-wrap { max-width: min(100%, calc(100dvh - 300px)); } }
   #play-coach-box { position: sticky; bottom: 8px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
-  #play-coach-msg { font-size: 13.5px; line-height: 1.55; }
+  #play-coach-msg { font-size: 13.5px; line-height: 1.5; max-height: 64px; overflow-y: auto; }
 </style>
 </head>
 <body class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
