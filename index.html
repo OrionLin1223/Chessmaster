@@ -3515,6 +3515,8 @@ let onlineState = {
   rematchIncoming: false,
   mqtt: null,
   mqttTopic: '',
+  ntfy: null,
+  relayKind: '',
   clientId: '',
   transport: ''
 };
@@ -3614,6 +3616,7 @@ function hostOnlineRoom(retry) {
   renderInvitePanel(code);
   setWaitStatus('正在建立房間...');
   activateRelayFallback();
+  activateNtfyRelay();
 
   try {
     const peer = new Peer('chessmaster-tw-' + code.toLowerCase(), PEER_ICE_CONFIG);
@@ -3667,6 +3670,7 @@ function joinOnlineRoom(codeArg) {
   renderInvitePanel(raw);
   setWaitStatus(`⏳ 正在加入朋友的房間 ${raw}...`);
   activateRelayFallback();
+  activateNtfyRelay();
 
   onlineState.joinTimer = setTimeout(() => {
     if (!onlineState.connected) {
@@ -3757,6 +3761,10 @@ function handleOnlineData(data) {
 
 function sendOnline(msg) {
   const payload = Object.assign({}, msg, { from: onlineState.clientId });
+  if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
+    publishNtfy(payload);
+    return;
+  }
   if (onlineState.transport === 'relay' && onlineState.mqtt && onlineState.mqtt.connected) {
     try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
     return;
@@ -3813,7 +3821,7 @@ function activateRelayFallback(brokerIdx) {
     if (!data || data.from === onlineState.clientId) return;
     if (data.type === 'relay-join') {
       if (onlineState.isHost) {
-        if (!onlineState.connected) onOnlineConnected('w', 'relay');
+        if (!onlineState.connected) { onlineState.relayKind = 'mqtt'; onOnlineConnected('w', 'relay'); }
         else if (onlineState.transport === 'relay') {
           sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
         }
@@ -3839,6 +3847,52 @@ function activateRelayFallback(brokerIdx) {
       setWaitStatus('⚠ 中繼連線暫時中斷，正在自動重連...', 'bg-amber-400 animate-pulse', 'text-amber-300');
     }
   });
+}
+
+
+// Second relay channel via ntfy.sh (SSE subscribe + HTTP publish), in case
+// WebSocket MQTT is blocked by the network.
+function ntfyTopicUrl() {
+  return 'https://ntfy.sh/chessmaster-tw-' + onlineState.roomCode.toLowerCase();
+}
+function publishNtfy(payload) {
+  try {
+    fetch(ntfyTopicUrl(), { method: 'POST', body: JSON.stringify(payload), keepalive: true }).catch(() => {});
+  } catch (e) {}
+}
+function activateNtfyRelay() {
+  if (onlineState.ntfy || onlineState.connected || onlineState.leaving || !onlineState.roomCode) return;
+  if (!onlineState.clientId) onlineState.clientId = 'cm-' + Math.random().toString(36).slice(2, 10);
+  let es;
+  try { es = new EventSource(ntfyTopicUrl() + '/sse'); } catch (e) { return; }
+  onlineState.ntfy = es;
+  es.onopen = () => {
+    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', from: onlineState.clientId });
+  };
+  es.onmessage = ev => {
+    let envelope, data;
+    try { envelope = JSON.parse(ev.data); } catch (e) { return; }
+    if (!envelope || envelope.event !== 'message' || !envelope.message) return;
+    try { data = JSON.parse(envelope.message); } catch (e) { return; }
+    if (!data || data.from === onlineState.clientId) return;
+    if (data.type === 'relay-join') {
+      if (onlineState.isHost) {
+        if (!onlineState.connected) { onlineState.relayKind = 'ntfy'; onOnlineConnected('w', 'relay'); }
+        else if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
+          sendOnline({ type: 'init', tcBase: playState.tcBase, tcInc: playState.tcInc, hostColor: playState.playerColor });
+        }
+      }
+      return;
+    }
+    if (data.type === 'relay-host') {
+      if (!onlineState.isHost && !onlineState.connected) {
+        publishNtfy({ type: 'relay-join', from: onlineState.clientId });
+      }
+      return;
+    }
+    if (data.type === 'init' && !onlineState.connected) onlineState.relayKind = 'ntfy';
+    handleOnlineData(data);
+  };
 }
 
 function setupOnlineConn(conn, myColor) {
@@ -3908,6 +3962,11 @@ function leaveOnlineRoom(notify = true) {
     try { onlineState.mqtt.end(true); } catch (e) {}
     onlineState.mqtt = null;
   }
+  if (onlineState.ntfy) {
+    try { onlineState.ntfy.close(); } catch (e) {}
+    onlineState.ntfy = null;
+  }
+  onlineState.relayKind = '';
   onlineState.transport = '';
   if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (e) {} onlineState.peer = null; }
   onlineState.connected = false;
