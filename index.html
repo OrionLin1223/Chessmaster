@@ -235,6 +235,17 @@ tailwind.config = {
   @media (hover: none) {
     .sq:hover .piece-svg { transform: none; }
   }
+  /* Tablet */
+  @media (min-width: 768px) and (max-width: 1180px) {
+    .board-wrap { max-width: min(88vw, 640px); margin-left: auto; margin-right: auto; }
+    button { min-height: 48px; }
+    .nav-item { min-height: 50px; font-size: 15px; }
+    input, select, textarea { font-size: 16px !important; min-height: 48px; }
+    input[type="checkbox"] { min-height: 0; width: 24px; height: 24px; }
+  }
+  @media (min-width: 768px) and (max-width: 1180px) and (orientation: landscape) {
+    .board-wrap { max-width: min(58vw, 600px); }
+  }
 </style>
 </head>
 <body class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
