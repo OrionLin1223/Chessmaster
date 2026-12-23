@@ -2080,7 +2080,6 @@ function toggleMute() {
   soundEnabled = !soundEnabled;
   settings.sound = soundEnabled;
   saveSettings();
-  autoJoinFromInviteLink();
   document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
   document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
   const chk = document.getElementById('opt-sound');
@@ -4794,6 +4793,7 @@ window.addEventListener('DOMContentLoaded', () => {
   selectOpening(0);
   updateHomeStats();
   initStockfishWorker();
+  autoJoinFromInviteLink();
   document.getElementById('mute-btn-mobile').textContent = soundEnabled ? '🔊' : '🔇';
   document.getElementById('mute-btn-desktop').textContent = soundEnabled ? '🔊 開啟' : '🔇 靜音';
 });
