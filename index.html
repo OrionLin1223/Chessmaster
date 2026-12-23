@@ -568,11 +568,17 @@ tailwind.config = {
                 <div>
                   <label class="text-[11px] font-bold text-cc-muted block mb-1">電腦難度</label>
                   <select id="bot-level-select" class="w-full bg-cc-card border border-cc-border rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:border-cc-green">
-                    <option value="1">新手 小白 (400) — 適合剛入門</option>
-                    <option value="2">入門 傑克 (800) — 偶爾漏子</option>
-                    <option value="3" selected>業餘 阿翔 (1200) — 基礎戰術</option>
-                    <option value="4">進階 艾瑪 (1500) — 注重子力與中心</option>
-                    <option value="5">高手 馬斯達 (1800+) — 深度搜尋</option>
+                    <option value="1">天兔座 Lepus (400) — 剛入門</option>
+                    <option value="2">飛魚座 Volans (600) — 學基本功</option>
+                    <option value="3">天貓座 Lynx (800) — 偶爾漏子</option>
+                    <option value="4">麒麟座 Monoceros (1000) — 會簡單戰術</option>
+                    <option value="5" selected>天馬座 Pegasus (1200) — 基礎戰術</option>
+                    <option value="6">英仙座 Perseus (1400) — 注重子力與中心</option>
+                    <option value="7">仙女座 Andromeda (1600) — 計算穩定</option>
+                    <option value="8">武仙座 Hercules (1800) — 強力進攻</option>
+                    <option value="9">御夫座 Auriga (2000) — 專家級</option>
+                    <option value="10">牧夫座 Boötes (2200) — 大師級</option>
+                    <option value="11">蛇夫座 Ophiuchus (2400) — 巔峰挑戰</option>
                   </select>
                 </div>
                 <div>
@@ -2681,11 +2687,17 @@ function renderBoard(containerId, engine, opts = {}) {
 // 9. PLAY VIEW LOGIC
 // ============================================================================
 const BOT_PROFILES = {
-  1: { name: '小白', elo: 400, depth: 0, rand: 400, avatar: '🐣' },
-  2: { name: '傑克', elo: 800, depth: 1, rand: 260, avatar: '🧑‍🎓' },
-  3: { name: '阿翔', elo: 1200, depth: 2, rand: 140, avatar: '🤖' },
-  4: { name: '艾瑪', elo: 1500, depth: 2, rand: 45, avatar: '👩‍💻' },
-  5: { name: '馬斯達', elo: 1800, depth: 3, rand: 0, avatar: '🧙‍♂️' }
+  1: { name: '天兔座 Lepus', elo: 400, depth: 0, rand: 400, avatar: '🐇' },
+  2: { name: '飛魚座 Volans', elo: 600, depth: 1, rand: 320, avatar: '🐟' },
+  3: { name: '天貓座 Lynx', elo: 800, depth: 1, rand: 240, avatar: '🐱' },
+  4: { name: '麒麟座 Monoceros', elo: 1000, depth: 2, rand: 180, avatar: '🦄' },
+  5: { name: '天馬座 Pegasus', elo: 1200, depth: 2, rand: 120, avatar: '🐴' },
+  6: { name: '英仙座 Perseus', elo: 1400, depth: 2, rand: 70, avatar: '⚔️' },
+  7: { name: '仙女座 Andromeda', elo: 1600, depth: 3, rand: 45, avatar: '🌌' },
+  8: { name: '武仙座 Hercules', elo: 1800, depth: 3, rand: 25, avatar: '💪' },
+  9: { name: '御夫座 Auriga', elo: 2000, depth: 3, rand: 10, avatar: '🐐' },
+  10: { name: '牧夫座 Boötes', elo: 2200, depth: 4, rand: 0, avatar: '🌟' },
+  11: { name: '蛇夫座 Ophiuchus', elo: 2400, depth: 4, rand: 0, avatar: '🐍' }
 };
 
 let playState = {
@@ -4937,7 +4949,7 @@ function startCoachGame(coachId) {
   activeCoach = c;
   playState.mode = 'bot';
   playState.playerPref = 'w';
-  document.getElementById('bot-level-select').value = c.depth >= 3 ? '5' : '4';
+  document.getElementById('bot-level-select').value = c.depth >= 3 ? '8' : '6';
   setPlayMode('bot');
 
   const box = document.getElementById('play-coach-box');
