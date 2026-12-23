@@ -830,6 +830,10 @@ tailwind.config = {
                 </div>
               </div>
               <div id="rev-classification-grid" class="grid grid-cols-1 gap-1 text-xs"></div>
+              <div id="rev-key-moments" class="mt-3 hidden">
+                <div class="text-[11px] font-black text-cc-muted mb-1.5">關鍵時刻（點一下跳過去看）</div>
+                <div id="rev-key-moments-list" class="flex flex-col gap-1.5"></div>
+              </div>
             </div>
 
             <!-- Coach Card -->
@@ -843,6 +847,10 @@ tailwind.config = {
                 <p id="rev-coach-text" class="text-xs text-cc-text leading-relaxed">
                   點擊上方「開始分析」或直接點選範例對局，系統將使用內建西洋棋引擎逐手計算最佳著法、評估分數與準確率。
                 </p>
+                <div id="rev-top-moves" class="mt-2.5 hidden">
+                  <div class="text-[11px] font-black text-cc-muted mb-1.5">引擎推薦前 3 著（MultiPV）</div>
+                  <div id="rev-top-moves-list" class="flex flex-col gap-1.5"></div>
+                </div>
                 <div class="mt-2 flex gap-2" id="rev-coach-actions"></div>
               </div>
             </div>
@@ -2067,11 +2075,11 @@ const CLASS_META = {
   brilliant:  { label: '妙手', symbol: '!!', color: '#1baca6' },
   great:      { label: '絕佳', symbol: '!',  color: '#5c8bb0' },
   best:       { label: '最佳', symbol: '★',  color: '#96bc4b' },
-  excellent:  { label: '優秀', symbol: '✓',  color: '#81b64c' },
+  excellent:  { label: '好棋', symbol: '✓',  color: '#81b64c' },
   good:       { label: '不錯', symbol: '·',  color: '#96af8b' },
   book:       { label: '理論', symbol: '📖', color: '#a88865' },
   inaccuracy: { label: '不精確', symbol: '?!', color: '#f7c631' },
-  mistake:    { label: '錯誤', symbol: '?',  color: '#e6912c' },
+  mistake:    { label: '錯著', symbol: '?',  color: '#e6912c' },
   blunder:    { label: '漏著', symbol: '??', color: '#ca3431' }
 };
 
@@ -3022,10 +3030,10 @@ function buildCoachComment(ply) {
   if (ply.cls === 'brilliant') return `不可思議的妙手！這是一步關鍵的棄子戰術打擊（勝率變化極佳）。`;
   if (ply.cls === 'great') return `絕佳的一步！在關鍵局面中找到了唯一能維持優勢的強手。`;
   if (ply.cls === 'best') return `引擎首選的最佳著法（評估 ${formatEval(ply.evalAfter)}）。`;
-  if (ply.cls === 'excellent') return `非常優秀的選擇，勝率僅下降 ${dropTxt}%，接近最佳著法。`;
+  if (ply.cls === 'excellent') return `好棋！非常優秀的選擇，勝率僅下降 ${dropTxt}%，接近最佳著法。`;
   if (ply.cls === 'good') return `穩健的著法（勝率略降 ${dropTxt}%），但 ${ply.bestSan} 更為精準。`;
   if (ply.cls === 'inaccuracy') return `不精確（勝率下降 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵）。建議改走 ${ply.bestSan}。`;
-  if (ply.cls === 'mistake') return `錯誤（勝率下降 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵），給了對手反擊機會。應該走 ${ply.bestSan}。`;
+  if (ply.cls === 'mistake') return `錯著（勝率下降 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵），給了對手反擊機會。應該走 ${ply.bestSan}。`;
   if (ply.cls === 'blunder') return `嚴重漏著！（勝率暴跌 ${dropTxt}% / -${(ply.cpl/100).toFixed(2)} 兵）。正解應為 ${ply.bestSan}。`;
   return '';
 }
@@ -3124,6 +3132,9 @@ function runFullGameReview() {
       ply.bestSan = bestRes.san || ply.san;
       ply.cpl = cpl;
       ply.winLoss = wLoss;
+      ply.topMoves = bestRes.topMoves && bestRes.topMoves.length
+        ? bestRes.topMoves
+        : jsTopMoves(engBefore, jsDepth).map(t => ({ san: t.san, scoreW: t.scoreW, from: t.move.from, to: t.move.to }));
       ply.cls = classifyMove(wLoss, cpl, isBest, isBook, isSac ? 150 : secondBestGap, isSac);
       ply.comment = buildCoachComment(ply);
 
@@ -3135,14 +3146,19 @@ function runFullGameReview() {
     };
 
     if (sfState.ready) {
-      sfEvalFen(ply.fenBefore, sfTarget).then(rBefore => {
+      sfEvalFen(ply.fenBefore, sfTarget, 3).then(rBefore => {
         const bestUci = rBefore.bestUci;
         const legalB = engBefore.legalMoves();
         const bm = bestUci ? legalB.find(m => m.from === bestUci.slice(0,2) && m.to === bestUci.slice(2,4)) : null;
+        const topMoves = (rBefore.lines || []).map(l => {
+          const lm = legalB.find(m => m.from === l.uci.slice(0,2) && m.to === l.uci.slice(2,4));
+          return lm ? { san: engBefore.computeSan(lm, legalB), scoreW: l.scoreW, from: lm.from, to: lm.to } : null;
+        }).filter(Boolean);
         const bestRes = {
           move: bm || null,
           san: bm ? engBefore.computeSan(bm, legalB) : ply.san,
-          score: rBefore.scoreW
+          score: rBefore.scoreW,
+          topMoves
         };
         if (stAfter.over) {
           const ev = stAfter.reason === 'checkmate' ? (stAfter.winner === 'w' ? 29999 : -29999) : 0;
@@ -3211,6 +3227,32 @@ function computeReviewSummary() {
   document.getElementById('rev-black-acc').textContent = bNonBook ? (bAvg.toFixed(1) + '%') : '--%';
   document.getElementById('rev-sum-w-elo').textContent = `預估等級：${wNonBook ? estimateElo(wAvg, wNonBook) : '--'}`;
   document.getElementById('rev-sum-b-elo').textContent = `預估等級：${bNonBook ? estimateElo(bAvg, bNonBook) : '--'}`;
+
+  const keyWrap = document.getElementById('rev-key-moments');
+  const keyList = document.getElementById('rev-key-moments-list');
+  if (keyWrap && keyList) {
+    const moments = revState.plies
+      .map((p, idx) => ({ p, idx }))
+      .filter(x => ['brilliant','blunder','mistake'].includes(x.p.cls))
+      .sort((a, b) => (b.p.winLoss || 0) - (a.p.winLoss || 0))
+      .slice(0, 5)
+      .sort((a, b) => a.idx - b.idx);
+    if (moments.length) {
+      keyWrap.classList.remove('hidden');
+      keyList.innerHTML = moments.map(({ p, idx }) => {
+        const meta = CLASS_META[p.cls];
+        return `<button onclick="revGoTo(${idx + 1})" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-cc-border bg-cc-card hover:border-cc-green text-left">
+          <span class="w-5 h-5 rounded-full text-[10px] text-white flex items-center justify-center font-black shrink-0" style="background:${meta.color}">${meta.symbol}</span>
+          <span class="text-xs font-bold">${Math.floor(idx/2)+1}${p.color==='w'?'.':'...'} ${p.san}</span>
+          <span class="text-[11px] font-black" style="color:${meta.color}">${meta.label}</span>
+          <span class="ml-auto text-[11px] text-cc-muted">${p.color==='w'?'白':'黑'}方</span>
+        </button>`;
+      }).join('');
+    } else {
+      keyWrap.classList.add('hidden');
+      keyList.innerHTML = '';
+    }
+  }
 
   const showOrder = ['brilliant','great','best','excellent','good','book','inaccuracy','mistake','blunder'];
   document.getElementById('rev-classification-grid').innerHTML = showOrder.map(k => {
@@ -3283,11 +3325,13 @@ function renderReviewGraph() {
   let dots = '';
   if (revState.analyzed) {
     revState.plies.forEach((p, idx) => {
-      if (['blunder','mistake','brilliant','great'].includes(p.cls)) {
-        const pt = pts[idx + 1];
-        dots += `<circle cx="${pt.x}" cy="${pt.y}" r="4.5" fill="${CLASS_META[p.cls].color}" stroke="#111" stroke-width="1"/>`;
-      }
+      const pt = pts[idx + 1];
+      const meta = p.cls ? CLASS_META[p.cls] : null;
+      const big = ['blunder','mistake','brilliant','great'].includes(p.cls);
+      dots += `<circle cx="${pt.x}" cy="${pt.y}" r="${big ? 5 : 2.6}" fill="${meta ? meta.color : '#999'}" stroke="#111" stroke-width="1" style="cursor:pointer" onclick="event.stopPropagation();revGoTo(${idx + 1})"><title>${Math.floor(idx/2)+1}${p.color==='w'?'.':'...'} ${p.san} ${meta ? meta.label : ''}（${formatEval(p.evalAfter)}）</title></circle>`;
     });
+    const curPt = pts[revState.curIdx];
+    if (curPt) dots += `<circle cx="${curPt.x}" cy="${curPt.y}" r="6.5" fill="none" stroke="#f7c631" stroke-width="2.5"/>`;
   }
 
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="w-full h-full">
@@ -3314,10 +3358,12 @@ function renderReviewMovesList() {
     const p2 = revState.plies[i + 1];
     const badge1 = p1.cls ? `<span class="inline-block w-3.5 h-3.5 rounded-full text-[9px] text-white text-center leading-[14px] mr-0.5 font-black" style="background:${CLASS_META[p1.cls].color}">${CLASS_META[p1.cls].symbol}</span>` : '';
     const badge2 = p2 && p2.cls ? `<span class="inline-block w-3.5 h-3.5 rounded-full text-[9px] text-white text-center leading-[14px] mr-0.5 font-black" style="background:${CLASS_META[p2.cls].color}">${CLASS_META[p2.cls].symbol}</span>` : '';
+    const label1 = p1.cls && ['brilliant','great','inaccuracy','mistake','blunder'].includes(p1.cls) ? ` <span class="text-[10px] font-bold" style="color:${CLASS_META[p1.cls].color}">${CLASS_META[p1.cls].label}</span>` : '';
+    const label2 = p2 && p2.cls && ['brilliant','great','inaccuracy','mistake','blunder'].includes(p2.cls) ? ` <span class="text-[10px] font-bold" style="color:${CLASS_META[p2.cls].color}">${CLASS_META[p2.cls].label}</span>` : '';
     html += `<div class="grid grid-cols-12 items-center py-0.5">
       <span class="col-span-2 text-cc-dim">${num}.</span>
-      <button onclick="revGoTo(${i+1})" class="col-span-5 text-left px-1.5 py-0.5 rounded ${revState.curIdx===i+1 ? 'bg-cc-green/30 text-white font-bold' : 'hover:bg-cc-hover'}">${badge1}${p1.san}</button>
-      ${p2 ? `<button onclick="revGoTo(${i+2})" class="col-span-5 text-left px-1.5 py-0.5 rounded ${revState.curIdx===i+2 ? 'bg-cc-green/30 text-white font-bold' : 'hover:bg-cc-hover'}">${badge2}${p2.san}</button>` : '<span class="col-span-5"></span>'}
+      <button onclick="revGoTo(${i+1})" class="col-span-5 text-left px-1.5 py-0.5 rounded ${revState.curIdx===i+1 ? 'bg-cc-green/30 text-white font-bold' : 'hover:bg-cc-hover'}">${badge1}${p1.san}${label1}</button>
+      ${p2 ? `<button onclick="revGoTo(${i+2})" class="col-span-5 text-left px-1.5 py-0.5 rounded ${revState.curIdx===i+2 ? 'bg-cc-green/30 text-white font-bold' : 'hover:bg-cc-hover'}">${badge2}${p2.san}${label2}</button>` : '<span class="col-span-5"></span>'}
     </div>`;
   }
   box.innerHTML = html || '<div class="text-cc-dim text-center py-6">尚無棋步</div>';
@@ -3331,6 +3377,7 @@ function renderCoachCard() {
   actsEl.innerHTML = '';
 
   if (revState.curIdx === 0) {
+    renderTopMoves(null);
     badge.style.background = '#3d3a36';
     badge.textContent = revState.analyzed ? '分析完成' : '準備就緒';
     moveEl.textContent = '';
@@ -3341,6 +3388,7 @@ function renderCoachCard() {
   }
 
   const ply = revState.plies[revState.curIdx - 1];
+  renderTopMoves(ply);
   const m = ply.cls ? CLASS_META[ply.cls] : { label: '未分析', color: '#555', symbol: '' };
   badge.style.background = m.color;
   badge.textContent = `${m.symbol} ${m.label}`;
@@ -3350,6 +3398,24 @@ function renderCoachCard() {
   if (ply.bestMove && ['inaccuracy','mistake','blunder'].includes(ply.cls)) {
     actsEl.innerHTML = `<button onclick="startRetryMove()" class="btn-cc px-3 py-1 text-xs">🔁 重試這一步</button>`;
   }
+}
+
+function renderTopMoves(ply) {
+  const wrap = document.getElementById('rev-top-moves');
+  const list = document.getElementById('rev-top-moves-list');
+  if (!wrap || !list) return;
+  if (!ply || !ply.topMoves || !ply.topMoves.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
+  wrap.classList.remove('hidden');
+  const medals = ['🥇', '🥈', '🥉'];
+  list.innerHTML = ply.topMoves.slice(0, 3).map((t, i) => {
+    const isPlayed = t.from === ply.from && t.to === ply.to;
+    return `<div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border ${isPlayed ? 'border-cc-green bg-cc-green/15' : 'border-cc-border bg-cc-card'}">
+      <span>${medals[i] || ''}</span>
+      <span class="font-mono font-black text-sm">${t.san}</span>
+      ${isPlayed ? '<span class="text-[10px] font-black text-cc-green">你走的這步</span>' : ''}
+      <span class="ml-auto font-mono text-xs font-bold ${t.scoreW >= 0 ? 'text-cc-green' : 'text-red-400'}">${formatEval(t.scoreW)}</span>
+    </div>`;
+  }).join('');
 }
 
 let retrySelected = null;
@@ -4646,10 +4712,20 @@ function initStockfishWorker() {
       if (line.startsWith('info') && line.includes('score ')) {
         const mCp = line.match(/score cp (-?\d+)/);
         const mMate = line.match(/score mate (-?\d+)/);
-        if (mCp) sfState.pending.scoreSide = parseInt(mCp[1], 10);
+        let sc = null;
+        if (mCp) sc = parseInt(mCp[1], 10);
         else if (mMate) {
           const mv = parseInt(mMate[1], 10);
-          sfState.pending.scoreSide = mv > 0 ? (29999 - mv * 10) : (-29999 - mv * 10);
+          sc = mv > 0 ? (29999 - mv * 10) : (-29999 - mv * 10);
+        }
+        if (sc !== null) {
+          const mPv = line.match(/multipv (\d+)/);
+          const pvIdx = mPv ? parseInt(mPv[1], 10) : 1;
+          if (pvIdx === 1) sfState.pending.scoreSide = sc;
+          const mLine = line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+          if (mLine && sfState.pending.lines) {
+            sfState.pending.lines[pvIdx] = { uci: mLine[1], scoreSide: sc };
+          }
         }
       } else if (line.startsWith('bestmove')) {
         const best = line.split(/\s+/)[1];
@@ -4657,7 +4733,12 @@ function initStockfishWorker() {
         sfState.pending = null;
         sfState.busy = false;
         const scoreW = p.turn === 'w' ? p.scoreSide : -p.scoreSide;
-        p.resolve({ bestUci: best === '(none)' ? null : best, scoreW });
+        const lines = Object.keys(p.lines || {}).sort((a, b) => a - b).map(k => {
+          const l = p.lines[k];
+          return { uci: l.uci, scoreW: p.turn === 'w' ? l.scoreSide : -l.scoreSide };
+        });
+        if (p.multiPv > 1) { try { w.postMessage('setoption name MultiPV value 1'); } catch (e) {} }
+        p.resolve({ bestUci: best === '(none)' ? null : best, scoreW, lines });
       }
     };
     w.onerror = () => {
@@ -4670,7 +4751,7 @@ function initStockfishWorker() {
   }
 }
 
-function sfEvalFen(fen, depth = 10) {
+function sfEvalFen(fen, depth = 10, multiPv = 1) {
   return new Promise((resolve, reject) => {
     if (!sfState.ready || !sfState.worker || sfState.busy) {
       reject(new Error('SF unavailable'));
@@ -4678,10 +4759,27 @@ function sfEvalFen(fen, depth = 10) {
     }
     sfState.busy = true;
     const turn = fen.split(' ')[1] || 'w';
-    sfState.pending = { resolve, reject, turn, scoreSide: 0 };
+    sfState.pending = { resolve, reject, turn, scoreSide: 0, lines: {}, multiPv };
+    if (multiPv > 1) sfState.worker.postMessage('setoption name MultiPV value ' + multiPv);
     sfState.worker.postMessage('position fen ' + fen);
     sfState.worker.postMessage('go depth ' + depth);
   });
+}
+
+// Built-in engine MultiPV: score every legal move shallowly, keep top 3.
+function jsTopMoves(eng, depth) {
+  const legal = eng.legalMoves();
+  const scored = legal.map(m => {
+    const e2 = eng.clone();
+    e2.makeMove(m.from, m.to, m.promo || 'Q');
+    const st = e2.gameStatus();
+    let scoreW;
+    if (st.over) scoreW = st.reason === 'checkmate' ? (st.winner === 'w' ? 29999 : -29999) : 0;
+    else scoreW = searchBestMove(e2, Math.max(1, depth - 1), 0).score;
+    return { move: m, san: eng.computeSan(m, legal), scoreW };
+  });
+  scored.sort((a, b) => eng.turn === 'w' ? b.scoreW - a.scoreW : a.scoreW - b.scoreW);
+  return scored.slice(0, 3);
 }
 
 // ============================================================================
