@@ -2,7 +2,15 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#262421">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ChessMaster">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>ChessMaster 西洋棋 — 免費無限回顧</title>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -194,6 +202,39 @@ tailwind.config = {
     50% { opacity: 0.4; }
   }
   .analyzing-pulse { animation: pulseGlow 1.1s infinite ease-in-out; }
+
+  /* Touch drag */
+  .board-wrap { touch-action: none; overscroll-behavior: contain; }
+  .drag-ghost {
+    position: fixed; z-index: 9998; pointer-events: none;
+    transform: translate(-50%, -58%) scale(1.12);
+    filter: drop-shadow(0 10px 14px rgba(0,0,0,0.55));
+  }
+  .drag-ghost svg { width: 100%; height: 100%; display: block; }
+  .sq.drag-source .piece-svg { opacity: 0.25; }
+  .sq.drag-over { box-shadow: inset 0 0 0 4px rgba(255,255,255,0.9) !important; }
+
+  /* Mobile layout */
+  @media (max-width: 767px) {
+    html { -webkit-text-size-adjust: 100%; }
+    body { padding-bottom: env(safe-area-inset-bottom); }
+    main { padding: 8px !important; }
+    header { padding-top: calc(10px + env(safe-area-inset-top)) !important; }
+    .board-wrap { width: 100%; max-width: 100%; border-radius: 6px; }
+    .eval-bar { width: 18px; min-width: 18px; }
+    button { min-height: 48px; }
+    header button { min-height: 44px; min-width: 44px; }
+    .nav-item { min-height: 52px; font-size: 15px; padding: 12px 14px; }
+    input, select, textarea { font-size: 16px !important; min-height: 48px; }
+    input[type="checkbox"] { min-height: 0; width: 24px; height: 24px; }
+    .grid { row-gap: 10px; }
+    #toast-box { bottom: calc(16px + env(safe-area-inset-bottom)); width: calc(100vw - 24px); align-items: center; }
+    .toast { text-align: center; max-width: 100%; }
+    .sq .coord-rank, .sq .coord-file { font-size: 10px; }
+  }
+  @media (hover: none) {
+    .sq:hover .piece-svg { transform: none; }
+  }
 </style>
 </head>
 <body class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
@@ -289,6 +330,9 @@ tailwind.config = {
                 </button>
                 <button onclick="openDonateModal()" class="py-3.5 px-5 text-base font-black rounded-lg bg-amber-500 hover:bg-amber-400 text-black shadow flex items-center justify-center gap-3 transition">
                   <span>☕</span> <span>請我喝杯咖啡，支持 ChessMaster</span>
+                </button>
+                <button id="install-btn" onclick="installApp()" class="hidden py-3 px-5 text-sm font-black rounded-lg bg-cc-card border border-cc-border hover:border-cc-green text-white items-center justify-center gap-2">
+                  📲 加到手機主畫面（像 App 一樣開）
                 </button>
                 <div class="grid grid-cols-2 gap-3 mt-1">
                   <button onclick="switchView('puzzles')" class="btn-sec py-2.5 px-3 text-sm flex items-center justify-center gap-2">
@@ -2100,6 +2144,110 @@ function showToast(msg) {
 // ============================================================================
 // 8. SHARED BOARD RENDERER (with SVG arrows & move classification badges)
 // ============================================================================
+// Pointer-based piece dragging (touch + mouse). Tap-to-move still works:
+// a press that barely moves falls through to the normal click handler.
+function attachBoardDrag(container, engine, onSquareClick) {
+  container._dragEngine = engine;
+  container._dragClick = onSquareClick;
+  if (container._dragBound) return;
+  container._dragBound = true;
+  let drag = null;
+
+  const squareAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const sqEl = el && el.closest ? el.closest('.sq') : null;
+    return sqEl && container.contains(sqEl) ? sqEl : null;
+  };
+
+  container.addEventListener('pointerdown', ev => {
+    const sqEl = ev.target.closest ? ev.target.closest('.sq') : null;
+    if (!sqEl || !container.contains(sqEl)) return;
+    const [r, c] = sqToCoord(sqEl.dataset.sq);
+    const eng = container._dragEngine;
+    const piece = eng.board[r] && eng.board[r][c];
+    if (!piece || pieceColor(piece) !== eng.turn) return;
+    drag = {
+      from: sqEl.dataset.sq, fromEl: sqEl, pointerId: ev.pointerId,
+      startX: ev.clientX, startY: ev.clientY, active: false, ghost: null, overEl: null
+    };
+  });
+
+  container.addEventListener('pointermove', ev => {
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    const dx = ev.clientX - drag.startX, dy = ev.clientY - drag.startY;
+    if (!drag.active) {
+      if (Math.hypot(dx, dy) < 8) return;
+      drag.active = true;
+      const rect = drag.fromEl.getBoundingClientRect();
+      const ghost = document.createElement('div');
+      ghost.className = 'drag-ghost';
+      ghost.style.width = rect.width + 'px';
+      ghost.style.height = rect.height + 'px';
+      const svg = drag.fromEl.querySelector('.piece-svg');
+      if (svg) ghost.innerHTML = svg.outerHTML;
+      document.body.appendChild(ghost);
+      drag.ghost = ghost;
+      drag.fromEl.classList.add('drag-source');
+      try { container.setPointerCapture(ev.pointerId); } catch (e) {}
+    }
+    ev.preventDefault();
+    drag.ghost.style.left = ev.clientX + 'px';
+    drag.ghost.style.top = ev.clientY + 'px';
+    const over = squareAt(ev.clientX, ev.clientY);
+    if (drag.overEl && drag.overEl !== over) drag.overEl.classList.remove('drag-over');
+    drag.overEl = over;
+    if (over && over !== drag.fromEl) over.classList.add('drag-over');
+  });
+
+  const finish = ev => {
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    const wasActive = drag.active;
+    const from = drag.from;
+    const targetEl = wasActive ? squareAt(ev.clientX, ev.clientY) : null;
+    if (drag.ghost) drag.ghost.remove();
+    if (drag.overEl) drag.overEl.classList.remove('drag-over');
+    drag.fromEl.classList.remove('drag-source');
+    drag = null;
+    if (!wasActive) return; // tap: let click handler run
+    container._suppressClick = true;
+    setTimeout(() => { container._suppressClick = false; }, 350);
+    if (targetEl && targetEl.dataset.sq !== from) {
+      container._dragClick(from);
+      container._dragClick(targetEl.dataset.sq);
+    }
+  };
+  container.addEventListener('pointerup', finish);
+  container.addEventListener('pointercancel', finish);
+}
+
+// PWA install prompt
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', ev => {
+  ev.preventDefault();
+  deferredInstallPrompt = ev;
+  const btn = document.getElementById('install-btn');
+  if (btn) { btn.classList.remove('hidden'); btn.classList.add('flex'); }
+});
+window.addEventListener('appinstalled', () => {
+  const btn = document.getElementById('install-btn');
+  if (btn) btn.classList.add('hidden');
+  showToast('已加到主畫面，之後點圖示就能開 ChessMaster！');
+});
+async function installApp() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch (e) {}
+    deferredInstallPrompt = null;
+    return;
+  }
+  showToast('iPhone：點 Safari 分享鈕 →「加入主畫面」；Android：瀏覽器選單 →「安裝應用程式」');
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
 function renderBoard(containerId, engine, opts = {}) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -2192,8 +2340,12 @@ function renderBoard(containerId, engine, opts = {}) {
 
   if (onSquareClick) {
     container.querySelectorAll('.sq').forEach(el => {
-      el.addEventListener('click', () => onSquareClick(el.dataset.sq));
+      el.addEventListener('click', ev => {
+        if (container._suppressClick) { container._suppressClick = false; ev.stopPropagation(); return; }
+        onSquareClick(el.dataset.sq);
+      });
     });
+    attachBoardDrag(container, engine, onSquareClick);
   }
 }
 
