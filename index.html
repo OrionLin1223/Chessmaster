@@ -3799,10 +3799,10 @@ function publishRelay(msg) {
 function activateRelayFallback(brokerIdx) {
   if (onlineState.mqtt || onlineState.connected || onlineState.leaving) return;
   if (typeof mqtt === 'undefined' || !onlineState.roomCode) return;
-  const brokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  const brokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
   const idx = brokerIdx || 0;
   if (idx >= brokers.length) return;
-  onlineState.clientId = 'cm-' + Math.random().toString(36).slice(2, 10);
+  if (!onlineState.clientId) onlineState.clientId = 'cm-' + Math.random().toString(36).slice(2, 10);
   onlineState.mqttTopic = 'chessmaster-tw/' + onlineState.roomCode.toLowerCase() + '/msg';
   let client;
   try {
@@ -3820,7 +3820,14 @@ function activateRelayFallback(brokerIdx) {
   } catch (e) { return; }
   onlineState.mqtt = client;
   let everConnected = false;
-  setDiag('中繼A', '連線中');
+  setDiag('中繼A', '連線中(' + (idx + 1) + ')');
+  setTimeout(() => {
+    if (!everConnected && onlineState.mqtt === client && !onlineState.leaving) {
+      try { client.end(true); } catch (e) {}
+      onlineState.mqtt = null;
+      activateRelayFallback(idx + 1);
+    }
+  }, 7000);
   client.on('connect', () => {
     everConnected = true;
     setDiag('中繼A', '就緒');
