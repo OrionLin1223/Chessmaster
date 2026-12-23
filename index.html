@@ -273,6 +273,12 @@ tailwind.config = {
   @media (min-width: 768px) and (max-width: 1180px) and (orientation: landscape) {
     .board-wrap { max-width: min(58vw, 600px); }
   }
+
+  /* Play view: board sized so coach bubble stays visible without scrolling */
+  #view-play .board-wrap { max-width: min(560px, calc(100dvh - 380px)); margin-left: auto; margin-right: auto; }
+  @media (max-width: 767px) { #view-play .board-wrap { max-width: min(100%, calc(100dvh - 400px)); } }
+  #play-coach-box { position: sticky; bottom: 8px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  #play-coach-msg { font-size: 13.5px; line-height: 1.55; }
 </style>
 </head>
 <body class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
@@ -4813,13 +4819,24 @@ const GM_COACHES = [
     depth: 2,
     rand: 90,
     avatar: '♜',
-    quote: '記住三大原則：控制中心、快點出子、保護國王早易位！',
+    quote: '各位各位，記住三大原則：控制中心、快點出子、保護國王早易位！做不到這三點，我們就要出事了。',
     tips: {
-      best: '太棒了！這就是標準的高手基本功！',
-      good: '不錯喔，但別忘了也可以走 {best}。',
-      inaccuracy: '小瑕疵～看看 {best} 會不會更簡單好下？',
-      mistake: '哎呀！先檢查一下有沒有子沒人保護，這裡應該走 {best}！',
-      blunder: '停！先深呼吸！你剛才漏了一個大破綻，快看 {best}！'
+      best: ['太棒了！這就是標準的高手基本功！', 'YES！就是這樣！簡單、直接、有效，這才是西洋棋！', '漂亮！你開始像個真正的棋手在思考了。', '這步我給滿分，連引擎都點頭了。'],
+      good: ['不錯喔，但別忘了也可以走 {best}。', '可以可以，局面還在我們手裡。想更兇一點的話，{best} 了解一下。', '穩健的一步。記住：不要送子，不要送子，不要送子。'],
+      inaccuracy: ['小瑕疵～看看 {best} 會不會更簡單好下？', '嗯……這步有點慢。西洋棋是節奏的遊戲，{best} 更快進入戰鬥。', '不是大錯，但我們把主動權讓出去了。{best} 會更好。'],
+      mistake: ['哎呀！先檢查一下有沒有子沒人保護，這裡應該走 {best}！', '等等等等，先別急著下一手。你剛剛給了對手一個機會，{best} 才是正解。', '這步有點危險喔。走棋之前先問自己：對手下一步能吃我什麼？'],
+      blunder: ['停！先深呼吸！你剛才漏了一個大破綻，快看 {best}！', 'OH NO！這步要出大事了！記住我的話：每一步之前，先看對手的將軍、吃子和威脅！', '完了完了……但還沒結束！冷靜下來，找反擊的機會，這才是棋手的本事。']
+    },
+    special: {
+      rook: 'THE ROOOOK！車就是要這樣用，衝進開放線，讓它發揮全部威力！',
+      rookSac: '犧牲 THE ROOOOK？！我喜歡你的勇氣！只要計算正確，這就是傳奇的一手！',
+      capture: '吃！就是這樣，不要手軟。吃子之前確認自己不會被吃回來就好。',
+      check: '將軍！給對手壓力，讓他每一步都在防守。這就是進攻的感覺！',
+      castle: '易位！太好了，國王安全了，車也連起來了。開局三大原則你全做到了！',
+      queen: '皇后出動了——小心，皇后太早出來會被小兵追著打，節奏就沒了。',
+      pawn: '兵往前推，搶空間！但記住，兵不能回頭，每一步都要想清楚。',
+      knight: '騎士跳出來了，往中心跳！騎士在邊線就是廢物，在中心才是猛獸。',
+      bishop: '主教出動，斜線打開了。主教要瞄準對手的弱點，尤其是 f7！'
     }
   }
 ];
@@ -4921,8 +4938,24 @@ function evaluateCoachFeedback(fenBefore, fenAfter, playedMove, color) {
   else if (isBest || wLoss <= 1.5) cls = 'best';
 
   const meta = CLASS_META[cls];
-  const tpl = activeCoach.tips[cls] || activeCoach.tips.good;
-  const msg = tpl.replace('{best}', bestRes.san || playedMove.san);
+  let tpl = activeCoach.tips[cls] || activeCoach.tips.good;
+  if (Array.isArray(tpl)) tpl = tpl[Math.floor(Math.random() * tpl.length)];
+  let msg = tpl.replace('{best}', bestRes.san || playedMove.san);
+  if (activeCoach.special && cls !== 'blunder' && cls !== 'mistake') {
+    const san = playedMove.san || '';
+    const sp = activeCoach.special;
+    let line = null;
+    if (san.startsWith('O-O')) line = sp.castle;
+    else if (san.startsWith('R') && san.includes('x') && (cls === 'best')) line = sp.rookSac;
+    else if (san.startsWith('R')) line = sp.rook;
+    else if (san.includes('+') || san.includes('#')) line = sp.check;
+    else if (san.includes('x')) line = sp.capture;
+    else if (san.startsWith('Q')) line = sp.queen;
+    else if (san.startsWith('N')) line = sp.knight;
+    else if (san.startsWith('B')) line = sp.bishop;
+    else if (/^[a-h]/.test(san)) line = sp.pawn;
+    if (line && Math.random() < 0.75) msg = line + ' ' + msg;
+  }
 
   const badgeEl = document.getElementById('play-coach-badge');
   badgeEl.textContent = `${meta.symbol} ${meta.label}`;
