@@ -4841,6 +4841,47 @@ const GM_COACHES = [
   }
 ];
 
+// 教練風格原型與專屬台詞（風格致敬，非本人）
+const COACH_PERSONA = {
+  magnus: { archetype: 'Magnus 型 · 世界冠軍全能殘局', special: {
+    capture:'換子簡化，進入我最喜歡的殘局節奏。', check:'將軍只是手段，重點是之後的局面誰更好。',
+    castle:'國王安全。現在開始慢慢擠壓對手。', rook:'車放到開放線，殘局的車就是王。',
+    pawn:'小兵一步一步推，微小優勢就是這樣滾出來的。', queen:'皇后保持靈活，不要急著交換。',
+    knight:'騎士找一個穩固的據點，最好是對手趕不走的那種。', bishop:'主教的斜線要長，別被自己的兵擋住。' } },
+  caruana: { archetype: 'Caruana 型 · 開局理論精準計算', special: {
+    capture:'吃子前先算三步：對手回吃之後，局面評估是多少？', check:'將軍要算清楚，這是強迫著法，對手的回應有限。',
+    castle:'易位完成，開局原則達標。接下來是中局計劃。', rook:'車連通了。現在找開放線或半開放線。',
+    pawn:'兵型決定計劃。這步兵推進改變了整個結構。', queen:'皇后位置要精確，差一格效果完全不同。',
+    knight:'騎士的路線要提前規劃：它三步之後要去哪？', bishop:'主教對的價值取決於兵型，記得這點。' } },
+  hikaru: { archetype: 'Hikaru 型 · 快棋之王靈活反擊', special: {
+    capture:'吃！速度就是武器，對手還沒反應過來。', check:'將軍！節奏拉滿，讓他用時間換局面。',
+    castle:'易位，安全了。現在開始找反擊的機會。', rook:'車衝出去！開放線就是高速公路。',
+    pawn:'推兵搶空間，快棋就是要讓對手不舒服。', queen:'皇后出來搞事了——但記得隨時準備跑。',
+    knight:'騎士跳跳跳，找捉雙的機會！', bishop:'主教斜線瞄準王翼，隨時準備開火。' } },
+  firouzja: { archetype: 'Firouzja 型 · 銳利棄子進攻', special: {
+    capture:'吃！打開局面，讓所有子力衝向對手的王。', check:'將軍！攻擊的序曲，接下來才是重頭戲。',
+    castle:'易位？好吧，國王先躲好，然後我們全力進攻。', rook:'車就是要衝進對方陣地，哪怕要棄掉它。',
+    pawn:'兵推開防線！國王面前的兵牆就是要拆的。', queen:'皇后加入攻擊，火力全開！',
+    knight:'騎士跳進敵陣，找棄子將殺的機會。', bishop:'主教瞄準 f7，經典的進攻路線。' } },
+  nepo: { archetype: 'Nepo 型 · 直覺快攻主動權', special: {
+    capture:'吃掉它，保持主動，讓對手去煩惱。', check:'將軍！問題丟給對手，看他怎麼解。',
+    castle:'易位完成，現在輪到我們出招了。', rook:'車佔開放線，主動權在我們手裡。',
+    pawn:'推兵！空間就是主動權。', queen:'皇后保持威脅，讓對手每步都要防守。',
+    knight:'騎士往前跳，壓力給滿。', bishop:'主教長斜線，持續施壓。' } },
+  ding: { archetype: 'Ding 型 · 沉穩防守耐心控局', special: {
+    capture:'吃子之前先確認陣型沒有弱點。穩，先求穩。', check:'將軍可以，但不要為了將軍破壞自己的結構。',
+    castle:'易位，國王安全。這是最重要的一步。', rook:'車先連通，不急，機會會自己出現。',
+    pawn:'兵型保持完整，不要製造弱點。', queen:'皇后不要太早出來，先把其他子發展完。',
+    knight:'騎士到穩固的位置，耐心等待。', bishop:'主教保留彈性，斜線隨時能轉向。' } },
+  gukesh: { archetype: 'Gukesh 型 · 冷靜計算耐力', special: {
+    capture:'計算過了嗎？吃子之後的局面要算到底。', check:'將軍是強迫著法，適合計算。一步一步來。',
+    castle:'易位完成。專注當下，做出最冷靜的判斷。', rook:'車的價值在殘局最大，保護好它。',
+    pawn:'每一步兵都要計算，殘局裡一格之差就是勝負。', queen:'皇后保持距離，計算對手的反擊。',
+    knight:'騎士的每一步都要有目的。', bishop:'主教對在開放局面最強，記得打開斜線。' } },
+  gotham: { archetype: 'Levy 型 · 熱血教學基本功' }
+};
+GM_COACHES.forEach(c => { const p = COACH_PERSONA[c.id]; if (p) { c.archetype = p.archetype; if (p.special) c.special = p.special; } });
+
 let activeCoach = null;
 
 function renderCoachesGrid() {
@@ -4857,6 +4898,7 @@ function renderCoachesGrid() {
             <span class="text-sm">${c.flag}</span>
           </div>
           <div class="text-xs text-cc-muted">${c.cn} · ${c.style}</div>
+          <div class="text-[11px] font-bold text-amber-400">${c.archetype || ''}</div>
         </div>
       </div>
 
@@ -4901,7 +4943,7 @@ function startCoachGame(coachId) {
   const box = document.getElementById('play-coach-box');
   box.classList.remove('hidden');
   document.getElementById('play-coach-avatar').textContent = c.avatar;
-  document.getElementById('play-coach-name').textContent = `${c.name} (${c.title} ${c.fide}) 教練講評`;
+  document.getElementById('play-coach-name').textContent = `${c.name} (${c.title} ${c.fide}) · ${c.archetype || ''}`;
   document.getElementById('play-coach-badge').textContent = '教練已就位';
   document.getElementById('play-coach-badge').style.background = '#81b64c';
   document.getElementById('play-coach-msg').textContent = `「${c.quote}」你執白先走，每一步我都會即時幫你把關！`;
