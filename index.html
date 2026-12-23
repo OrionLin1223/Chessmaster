@@ -4247,13 +4247,21 @@ function genRoomToken() {
     return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
   }
 }
-// Token rules: invite-link joiners carry the host token and must present it;
-// manual room-code joiners have no token, so the host stays lenient until the
-// peer proves token possession, after which tokenless/mismatched messages drop.
+// Token rules: every online message must carry senderId and a valid token —
+// either the invite-link token or a token derived from the 8-char room code
+// (manual joiners know the code, so they can derive it; strangers cannot guess
+// the code). No tokenless window at any stage.
+function roomCodeToken(code) {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  const str = 'chessmaster:' + String(code || '').toUpperCase();
+  for (let i = 0; i < str.length; i++) { h1 = Math.imul(h1 ^ str.charCodeAt(i), 0x01000193); h2 = Math.imul(h2 + str.charCodeAt(i), 31); }
+  return 'c' + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+}
 function onlineTokenOk(data) {
-  if (!onlineState.roomToken) return true;
-  if (data && data.token) return data.token === onlineState.roomToken;
-  return onlineState.isHost && !onlineState.peerHasToken;
+  if (!data || !data.senderId || typeof data.senderId !== 'string') return false;
+  const accepted = [onlineState.roomToken, roomCodeToken(onlineState.roomCode)].filter(Boolean);
+  if (!accepted.length) return false;
+  return accepted.includes(data.token) || accepted.includes(data.codeToken);
 }
 
 function setOnlineBadge(text, colorCls) {
@@ -4415,7 +4423,7 @@ function joinOnlineRoom(codeArg, tokenArg) {
   leaveOnlineRoom(false);
   hideDisconnectBanner();
   onlineState.roomCode = raw;
-  onlineState.roomToken = typeof tokenArg === 'string' ? tokenArg : '';
+  onlineState.roomToken = (typeof tokenArg === 'string' && tokenArg) ? tokenArg : roomCodeToken(raw);
   onlineState.peerHasToken = false;
   onlineState.initDone = false;
   onlineState.isHost = false;
@@ -4491,10 +4499,10 @@ function onOnlineConnected(myColor, transport) {
 function handleOnlineData(data) {
   if (!data || typeof data !== 'object') return;
   if (!onlineTokenOk(data)) return;
-  if (onlineState.peerSenderId && data.senderId && data.senderId !== onlineState.peerSenderId && data.type !== 'init') return;
-  if (!onlineState.peerSenderId && data.senderId && (data.type === 'hello' || data.type === 'init')) onlineState.peerSenderId = data.senderId;
-  if (data.token && data.token === onlineState.roomToken) onlineState.peerHasToken = true;
-        if (!onlineState.peerSenderId && data.senderId) onlineState.peerSenderId = data.senderId;
+  // Token verified above; only now may the peer identity be bound.
+  if (onlineState.peerSenderId && data.senderId !== onlineState.peerSenderId) return;
+  if (!onlineState.peerSenderId) onlineState.peerSenderId = data.senderId;
+  onlineState.peerHasToken = true;
   const senderColor = playState.playerColor === 'w' ? 'b' : 'w';
   if (data.type === 'hello') {
     return;
@@ -4538,7 +4546,7 @@ function handleOnlineData(data) {
 }
 
 function sendOnline(msg) {
-  const payload = Object.assign({}, msg, { senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
+  const payload = Object.assign({}, msg, { senderId: onlineState.clientId, token: onlineState.roomToken || undefined, codeToken: roomCodeToken(onlineState.roomCode) });
   if (onlineState.transport === 'relay' && onlineState.relayKind === 'ntfy') {
     publishNtfy(payload);
     return;
@@ -4556,7 +4564,7 @@ function sendOnline(msg) {
 
 function publishRelay(msg) {
   if (onlineState.mqtt && onlineState.mqtt.connected) {
-    const payload = Object.assign({}, msg, { senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
+    const payload = Object.assign({}, msg, { senderId: onlineState.clientId, token: onlineState.roomToken || undefined, codeToken: roomCodeToken(onlineState.roomCode) });
     try { onlineState.mqtt.publish(onlineState.mqttTopic, JSON.stringify(payload), { qos: 1 }); } catch (e) {}
   }
 }
@@ -4668,7 +4676,7 @@ function activateNtfyRelay() {
   setDiag('中繼B', '連線中');
   es.onopen = () => {
     setDiag('中繼B', '就緒');
-    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
+    publishNtfy({ type: onlineState.isHost ? 'relay-host' : 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined, codeToken: roomCodeToken(onlineState.roomCode) });
   };
   es.onerror = () => setDiag('中繼B', '錯誤/重連中');
   es.onmessage = ev => {
@@ -4693,7 +4701,7 @@ function activateNtfyRelay() {
     if (data.type === 'relay-host') {
       if (!onlineState.isHost && !onlineState.connected && onlineTokenOk(data)) {
         onlineState.hostSenderId = data.senderId || '';
-        publishNtfy({ type: 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined });
+        publishNtfy({ type: 'relay-join', senderId: onlineState.clientId, token: onlineState.roomToken || undefined, codeToken: roomCodeToken(onlineState.roomCode) });
       }
       return;
     }
@@ -4862,6 +4870,13 @@ function applyTurnCode() {
     playState.settled = false;
     playState.clockPaused = false;
     onlineState.everConnected = false; // switched to turn-code backup: board playable again
+    onlineState.connected = false;
+    onlineState.roomCode = '';
+    onlineState.roomToken = '';
+    onlineState.peerSenderId = '';
+    onlineState.hostSenderId = '';
+    onlineState.initDone = false;
+    hideDisconnectBanner();
     playState.runId++;
     try { playState.profileId = getActiveProfile().id; } catch (e) {}
     playState.playerColor = eng.turn;
