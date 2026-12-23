@@ -3548,7 +3548,7 @@ function inviteUrlFor(code) {
   const base = location.origin && location.origin !== 'null'
     ? location.origin + location.pathname
     : location.href.split(/[?#]/)[0];
-  return base + '?room=' + encodeURIComponent(code);
+  return base + '?room=' + encodeURIComponent(code) + '&t=' + Date.now();
 }
 
 function renderInvitePanel(code) {
