@@ -281,6 +281,39 @@ tailwind.config = {
   @media (max-width: 767px) { #view-play .board-wrap { max-width: min(100%, calc(100dvh - 300px)); } }
   #play-coach-box { position: sticky; bottom: 8px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   #play-coach-msg { font-size: 13.5px; line-height: 1.5; max-height: 64px; overflow-y: auto; }
+
+  /* --- Named UI effects (libraries.dev style, pure CSS) --- */
+  @property --beam-angle { syntax:'<angle>'; initial-value:0deg; inherits:false; }
+  .border-beam{position:relative;isolation:isolate}
+  .border-beam::after{content:'';position:absolute;inset:-2px;border-radius:inherit;padding:2px;z-index:-1;
+    background:conic-gradient(from var(--beam-angle),transparent 0 70%,#a3e635 82%,#ffffff 90%,transparent 100%);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+    animation:beam-spin 3.2s linear infinite;pointer-events:none}
+  @keyframes beam-spin{to{--beam-angle:360deg}}
+  .liquid-metal{background:linear-gradient(110deg,#81b64c 20%,#d9f99d 38%,#ffffff 50%,#a3e635 62%,#81b64c 80%);
+    background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+    animation:liquid-sweep 4.5s ease-in-out infinite}
+  @keyframes liquid-sweep{0%,100%{background-position:110% 0}50%{background-position:-10% 0}}
+  .thinking-orbs{display:none;position:relative;width:22px;height:22px;vertical-align:-5px;margin-left:6px}
+  .thinking-orbs.on{display:inline-block}
+  .thinking-orbs i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#a3e635;
+    animation:orb-orbit 1.1s linear infinite}
+  .thinking-orbs i:nth-child(2){animation-delay:-.37s;background:#fff}
+  .thinking-orbs i:nth-child(3){animation-delay:-.73s;background:#65a30d}
+  @keyframes orb-orbit{from{transform:rotate(0) translateX(8px) scale(1)}50%{transform:rotate(180deg) translateX(8px) scale(.55)}to{transform:rotate(360deg) translateX(8px) scale(1)}}
+  .mosaic-reveal{animation:mosaic-in .9s steps(6,end) both}
+  @keyframes mosaic-in{0%{filter:blur(14px) contrast(1.6) saturate(.4);transform:scale(1.015)}60%{filter:blur(5px) contrast(1.25)}100%{filter:none;transform:none}}
+  .ripple-waves{position:relative;overflow:hidden}
+  .ripple-waves::before,.ripple-waves::after{content:'';position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px;
+    border:2px solid rgba(163,230,53,.55);border-radius:50%;pointer-events:none;animation:ripple-out 2.4s ease-out infinite}
+  .ripple-waves::after{animation-delay:1.2s}
+  @keyframes ripple-out{from{transform:scale(.4);opacity:.9}to{transform:scale(7);opacity:0}}
+  .gooey-btn{transition:border-radius .45s cubic-bezier(.34,1.8,.4,1),transform .25s}
+  .gooey-btn:hover{border-radius:22px 8px 22px 8px}
+  .gooey-btn:active{transform:scale(.96);border-radius:8px 22px 8px 22px}
+  @media (prefers-reduced-motion: reduce){
+    .border-beam::after,.liquid-metal,.thinking-orbs i,.mosaic-reveal,.ripple-waves::before,.ripple-waves::after{animation:none!important}
+  }
 </style>
 </head>
 <body class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
@@ -360,22 +393,22 @@ tailwind.config = {
               </div>
               <button onclick="loadSampleIntoReview('opera')" class="text-xs font-bold text-cc-green hover:underline">直接回顧 →</button>
             </div>
-            <div class="board-wrap w-full max-w-[500px]" id="home-preview-board"></div>
+            <div class="board-wrap mosaic-reveal w-full max-w-[500px]" id="home-preview-board"></div>
           </div>
 
           <div class="lg:col-span-5 flex flex-col gap-4">
             <div class="bg-cc-panel border border-cc-border rounded-xl p-6 text-center shadow-lg">
-              <h1 class="text-2xl sm:text-3xl font-black tracking-tight leading-tight mb-2">線上玩西洋棋<br><span class="text-cc-green">免費無限次對局回顧</span></h1>
+              <h1 class="text-2xl sm:text-3xl font-black tracking-tight leading-tight mb-2">線上玩西洋棋<br><span class="liquid-metal">免費無限次對局回顧</span></h1>
               <p class="text-sm text-cc-muted mb-6">完整對弈、戰術謎題與開局學習，內建 AI 引擎提供無次數限制的準確率與妙手／漏著分析。</p>
 
               <div class="flex flex-col gap-3">
-                <button onclick="switchView('play')" class="btn-cc py-3.5 px-5 text-lg flex items-center justify-center gap-3">
+                <button onclick="switchView('play')" class="btn-cc border-beam py-3.5 px-5 text-lg flex items-center justify-center gap-3">
                   <span>⚔️</span> <span>開始對弈</span>
                 </button>
                 <button onclick="quickInvite()" class="py-3.5 px-5 text-base font-black rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow flex items-center justify-center gap-3 transition">
                   <span>👥</span> <span>邀請朋友對戰</span>
                 </button>
-                <button onclick="switchView('review')" class="btn-sec py-3.5 px-5 text-base flex items-center justify-center gap-3 border border-cc-green/40">
+                <button onclick="switchView('review')" class="btn-sec gooey-btn py-3.5 px-5 text-base flex items-center justify-center gap-3 border border-cc-green/40">
                   <span>💎</span> <span>免費對局回顧</span>
                   <span class="text-[10px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">FREE</span>
                 </button>
@@ -491,7 +524,7 @@ tailwind.config = {
               </div>
 
               <!-- Game Status Banner -->
-              <div id="play-result-banner" class="hidden mt-2 bg-cc-panel border border-cc-green rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div id="play-result-banner" class="hidden ripple-waves mt-2 bg-cc-panel border border-cc-green rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div>
                   <div class="text-lg font-black" id="play-result-title">對局結束</div>
                   <div class="text-xs text-cc-muted" id="play-result-sub">點擊右側按鈕立即使用免費對局回顧分析你的每一手</div>
@@ -621,7 +654,7 @@ tailwind.config = {
             <div class="bg-cc-panel border border-cc-border rounded-xl p-4 flex flex-col">
               <div class="flex items-center justify-between mb-2">
                 <h3 class="text-sm font-bold">棋譜紀錄</h3>
-                <span class="text-xs text-cc-muted" id="play-turn-indicator">輪到白方</span>
+                <span class="text-xs text-cc-muted" id="play-turn-indicator">輪到白方</span><span class="thinking-orbs" id="play-thinking-orbs" aria-hidden="true"><i></i><i></i><i></i></span>
               </div>
               <div id="play-moves-list" class="h-44 overflow-y-auto bg-cc-card rounded-lg border border-cc-border p-2 font-mono text-xs"></div>
 
@@ -3033,6 +3066,7 @@ function renderPlayAll() {
   ml.innerHTML = html || '<div class="text-cc-dim text-center py-8">點擊棋子開始下棋</div>';
   ml.scrollTop = ml.scrollHeight;
 
+  const _orbs = document.getElementById('play-thinking-orbs'); if (_orbs) _orbs.classList.toggle('on', !!playState.botThinking && !playState.gameOver);
   document.getElementById('play-turn-indicator').textContent = playState.gameOver
     ? (playState.resultText || '對局已結束')
     : (playState.botThinking ? '電腦思考中...' : (playState.engine.turn === 'w' ? '輪到白方' : '輪到黑方'));
