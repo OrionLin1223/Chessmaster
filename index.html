@@ -276,21 +276,44 @@ tailwind.config = {
 
   /* Tablet */
   @media (min-width: 768px) and (max-width: 1180px) {
-    .board-wrap { max-width: min(88vw, 640px); margin-left: auto; margin-right: auto; }
+    .board-wrap { max-width: min(92vw, 780px); margin-left: auto; margin-right: auto; }
     button { min-height: 48px; }
     .nav-item { min-height: 50px; font-size: 15px; }
     input, select, textarea { font-size: 16px !important; min-height: 48px; }
     input[type="checkbox"] { min-height: 0; width: 24px; height: 24px; }
   }
   @media (min-width: 768px) and (max-width: 1180px) and (orientation: landscape) {
-    .board-wrap { max-width: min(58vw, 600px); }
+    .board-wrap { max-width: min(74vw, 780px); }
   }
 
   /* Play view: board sized so coach bubble stays visible without scrolling */
-  #view-play .board-wrap { max-width: min(640px, calc(100dvh - 235px)); margin-left: auto; margin-right: auto; }
+  #view-play .board-wrap { max-width: min(860px, calc(100dvh - 175px)); margin-left: auto; margin-right: auto; }
   @media (max-width: 767px) { #view-play .board-wrap { max-width: min(100%, calc(100dvh - 300px)); } }
   #play-coach-box { position: sticky; bottom: 8px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   #play-coach-msg { font-size: 13.5px; line-height: 1.5; max-height: 64px; overflow-y: auto; }
+
+
+  /* Big board + collapsible panels */
+  #main-wrap { max-width: 1520px; }
+  .board-shell { width: min(100%, calc(100dvh - 175px), 780px); }
+  .board-shell-sm { width: min(100%, calc(100dvh - 250px), 700px); }
+  @media (max-width: 767px) { .board-shell, .board-shell-sm { width: 100%; } }
+  #app-sidebar { transition: width .25s ease; }
+  body.nav-collapsed #app-sidebar { width: 76px !important; padding-left: 8px; padding-right: 8px; }
+  body.nav-collapsed #app-sidebar .nav-label,
+  body.nav-collapsed #app-sidebar .sidebar-text,
+  body.nav-collapsed #app-sidebar .nav-badge { display: none !important; }
+  body.nav-collapsed #app-sidebar .nav-item { justify-content: center; padding-left: 6px; padding-right: 6px; }
+  body.nav-collapsed #sidebar-profile-card { justify-content: center; }
+  body.nav-collapsed #sidebar-footer { align-items: center; }
+  @media (min-width: 1024px) {
+    #play-layout { grid-template-columns: minmax(0,1fr) 370px; }
+    #play-layout > * { grid-column: auto !important; }
+    body.play-panel-collapsed #play-layout { grid-template-columns: minmax(0,1fr); }
+  }
+  body.play-panel-collapsed #play-side-panel { display: none !important; }
+  #play-panel-open-btn { display: none; }
+  body.play-panel-collapsed #play-panel-open-btn { display: inline-flex; }
 
   /* --- Named UI effects (libraries.dev style, pure CSS) --- */
   @property --beam-angle { syntax:'<angle>'; initial-value:0deg; inherits:false; }
@@ -354,10 +377,10 @@ tailwind.config = {
   </div>
 
   <!-- Desktop Left Sidebar (chess.com style) -->
-  <aside class="hidden md:flex md:flex-col w-48 lg:w-52 shrink-0 bg-cc-sidebar border-r border-cc-border sticky top-0 h-screen p-3">
+  <aside id="app-sidebar" class="hidden md:flex md:flex-col w-48 lg:w-52 shrink-0 bg-cc-sidebar border-r border-cc-border sticky top-0 h-screen p-3">
     <div class="flex items-center gap-2.5 px-2 py-3 mb-3 cursor-pointer" onclick="switchView('home')">
       <div class="w-8 h-8 rounded-md bg-cc-green flex items-center justify-center font-black text-white text-lg shadow">♞</div>
-      <div class="leading-tight">
+      <div class="leading-tight sidebar-text">
         <div class="font-black text-base tracking-tight">Chess<span class="text-cc-green">Master</span></div>
         <div class="text-[10px] font-bold text-cc-muted tracking-wider uppercase">免費回顧版</div>
       </div>
@@ -365,7 +388,7 @@ tailwind.config = {
 
     <button onclick="switchView('profile')" id="sidebar-profile-card" class="mb-3 p-2 rounded-lg bg-cc-panel border border-cc-border hover:border-cc-green flex items-center gap-2.5 text-left transition w-full">
       <div id="sp-avatar" class="w-8 h-8 rounded-full bg-cc-green/20 border border-cc-green flex items-center justify-center text-base shrink-0">🧑</div>
-      <div class="min-w-0 flex-1 leading-tight">
+      <div class="min-w-0 flex-1 leading-tight sidebar-text">
         <div id="sp-name" class="text-xs font-black truncate">玩家 1</div>
         <div class="text-[11px] font-bold text-amber-400 font-mono">Elo <span id="sp-elo">400</span></div>
       </div>
@@ -373,13 +396,14 @@ tailwind.config = {
 
     <nav id="desktop-nav-list" class="flex flex-col gap-1 flex-1"></nav>
 
-    <div class="mt-auto pt-3 border-t border-cc-border flex flex-col gap-2">
+    <button id="nav-collapse-btn" onclick="toggleNavCollapsed()" class="nav-item" title="收起／展開選單"><span class="text-base" id="nav-collapse-icon">«</span><span class="flex-1 nav-label">收起選單</span></button>
+    <div id="sidebar-footer" class="mt-auto pt-3 border-t border-cc-border flex flex-col gap-2">
       <div class="flex items-center justify-between px-2 text-xs text-cc-muted">
-        <span>音效</span>
+        <span class="sidebar-text">音效</span>
         <button onclick="toggleLang()" id="lang-btn-desktop" class="px-2 py-1 rounded bg-cc-hover text-white font-bold">EN</button>
         <button onclick="toggleMute()" id="mute-btn-desktop" class="px-2 py-1 rounded bg-cc-hover text-white font-bold">🔊 開啟</button>
       </div>
-      <div class="px-2 text-[11px] text-cc-dim leading-snug">
+      <div class="px-2 text-[11px] text-cc-dim leading-snug sidebar-text">
         內建瀏覽器引擎，無需付費即可無限次進行「對局回顧」。
       </div>
     </div>
@@ -387,7 +411,7 @@ tailwind.config = {
 
   <!-- Main Workspace -->
   <main class="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 flex justify-center">
-    <div class="w-full max-w-6xl">
+    <div class="w-full" id="main-wrap">
 
       <!-- VIEW: HOME -->
       <section id="view-home" class="view-section">
@@ -464,10 +488,11 @@ tailwind.config = {
 
       <!-- VIEW: PLAY -->
       <section id="view-play" class="view-section hidden">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start" id="play-layout">
           <!-- Board Column -->
           <div class="lg:col-span-7 flex flex-col items-center">
-            <div class="w-full max-w-[560px] flex flex-col gap-2">
+            <div class="board-shell flex flex-col gap-2">
+              <div class="flex justify-end"><button id="play-panel-open-btn" onclick="togglePlayPanel()" class="text-xs px-3 py-1.5 rounded-lg bg-cc-panel border border-cc-border font-bold items-center gap-1" title="展開右邊設定面板">« 展開設定</button></div>
               <!-- Top Player Bar -->
               <div class="flex items-center justify-between px-1">
                 <div class="flex items-center gap-2.5">
@@ -548,12 +573,12 @@ tailwind.config = {
           </div>
 
           <!-- Side Panel -->
-          <div class="lg:col-span-5 flex flex-col gap-3">
+          <div class="lg:col-span-5 flex flex-col gap-3" id="play-side-panel">
             <!-- Setup Card -->
             <div class="bg-cc-panel border border-cc-border rounded-xl p-4">
               <div class="flex items-center justify-between mb-3">
                 <h2 class="text-base font-black">對弈設定</h2>
-                <button onclick="flipPlayBoard()" class="text-xs px-2.5 py-1 rounded bg-cc-hover hover:bg-cc-border font-bold">🔄 翻轉棋盤</button>
+                <span class="flex gap-1.5"><button onclick="flipPlayBoard()" class="text-xs px-2.5 py-1 rounded bg-cc-hover hover:bg-cc-border font-bold">🔄 翻轉棋盤</button><button onclick="togglePlayPanel()" class="text-xs px-2.5 py-1 rounded bg-cc-hover hover:bg-cc-border font-bold" title="收起右邊面板，棋盤變大">收起面板 »</button></span>
               </div>
 
               <div class="grid grid-cols-3 gap-1.5 mb-3">
@@ -697,7 +722,7 @@ tailwind.config = {
       <section id="view-spectate" class="view-section hidden">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div class="lg:col-span-7 flex flex-col items-center">
-            <div class="w-full max-w-[560px] flex flex-col gap-2">
+            <div class="board-shell flex flex-col gap-2">
               <!-- Top GM (Black) -->
               <div class="flex items-center justify-between px-1">
                 <div class="flex items-center gap-2.5">
@@ -801,7 +826,7 @@ tailwind.config = {
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <!-- Left: Board + Eval Bar -->
           <div class="lg:col-span-7 flex flex-col items-center">
-            <div class="w-full max-w-[560px] flex flex-col gap-2">
+            <div class="board-shell flex flex-col gap-2">
               <div class="flex items-center justify-between px-1">
                 <div class="flex items-center gap-2">
                   <span class="w-3.5 h-3.5 rounded-sm bg-neutral-900 border border-neutral-500 inline-block"></span>
@@ -990,7 +1015,7 @@ tailwind.config = {
       <section id="view-learn" class="view-section hidden">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div class="lg:col-span-6 flex flex-col items-center">
-            <div class="w-full max-w-[480px] flex flex-col gap-2">
+            <div class="board-shell-sm flex flex-col gap-2">
               <div class="flex items-center justify-between px-1">
                 <div class="text-sm font-bold" id="learn-op-name">義大利開局 (Italian Game)</div>
                 <div class="text-xs font-mono text-cc-green" id="learn-op-eco">ECO C50</div>
@@ -2517,10 +2542,10 @@ let currentView = 'home';
 
 function renderNav() {
   const html = NAV_ITEMS.map(it => `
-    <button class="nav-item ${currentView === it.id ? 'active' : ''}" onclick="switchView('${it.id}'); closeMobileMenu();">
+    <button class="nav-item ${currentView === it.id ? 'active' : ''}" title="${it.label}" onclick="switchView('${it.id}'); closeMobileMenu();">
       <span class="text-base">${it.icon}</span>
-      <span class="flex-1">${it.label}</span>
-      ${it.badge ? `<span class="text-[9px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">${it.badge}</span>` : ''}
+      <span class="flex-1 nav-label">${it.label}</span>
+      ${it.badge ? `<span class="nav-badge text-[9px] bg-cc-green text-white px-1.5 py-0.5 rounded font-black">${it.badge}</span>` : ''}
     </button>
   `).join('');
   document.getElementById('desktop-nav-list').innerHTML = html;
@@ -2547,6 +2572,29 @@ function switchView(view) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+
+// ---- Collapsible sidebars (bigger board) ----
+function applyLayoutPrefs() {
+  try {
+    document.body.classList.toggle('nav-collapsed', localStorage.getItem('cm_nav_collapsed') === '1');
+    document.body.classList.toggle('play-panel-collapsed', localStorage.getItem('cm_play_panel_collapsed') === '1');
+  } catch (e) {}
+  syncLayoutButtons();
+}
+function syncLayoutButtons() {
+  const icon = document.getElementById('nav-collapse-icon');
+  if (icon) icon.textContent = document.body.classList.contains('nav-collapsed') ? '»' : '«';
+}
+function toggleNavCollapsed() {
+  const on = document.body.classList.toggle('nav-collapsed');
+  try { localStorage.setItem('cm_nav_collapsed', on ? '1' : '0'); } catch (e) {}
+  syncLayoutButtons();
+}
+function togglePlayPanel() {
+  const on = document.body.classList.toggle('play-panel-collapsed');
+  try { localStorage.setItem('cm_play_panel_collapsed', on ? '1' : '0'); } catch (e) {}
+}
+
 function toggleMobileMenu() {
   document.getElementById('mobile-drawer').classList.toggle('hidden');
 }
@@ -2557,7 +2605,7 @@ function closeMobileMenu() {
 
 // ---- Language toggle (zh / en) ----
 const I18N_EN = {"💳 前往 Portaly 贊助頁面（台灣）":"💳 Donate via Portaly (Taiwan)","🌍 PayPal 贊助（國際）":"🌍 Donate via PayPal (International)","歌劇院名局 (Opera Game, 1858)":"Opera Game (1858)","四步殺 (Scholar's Mate 陷阱)":"Scholar's Mate Trap","義大利開局攻王範例":"Italian Game Attack","經典皇后犧牲將殺 (Légal Trap)":"Légal Trap Queen Sacrifice","底線弱點將殺":"Back-Rank Mate","皇家捉雙 (Knight Fork)":"Knight Fork","f7 弱點致命一擊":"Fatal f7 Strike","後與主教斜線將殺":"Queen & Bishop Diagonal Mate","雙重將殺威脅":"Double Mate Threat","騎士悶殺 (Smothered Mate)":"Smothered Mate","經典車棄子底線殺":"Rook Sacrifice Back-Rank Mate","西班牙開局 (Ruy Lopez)":"Ruy Lopez","西西里防禦 (Sicilian Defense)":"Sicilian Defense","拒后翼棄兵 (Queen's Gambit Declined)":"Queen's Gambit Declined","法蘭西防禦 (French Defense)":"French Defense","剛才的對局":"Last Game","匯入的 PGN 對局":"Imported PGN Game","開局示範 (白)":"Opening Demo (White)","開局示範 (黑)":"Opening Demo (Black)","小白":"Xiao-Bai","傑克":"Jack","阿翔":"A-Xiang","艾瑪":"Emma","馬斯達":"Masuda","贊助支持":"Support","音效開關":"Sound on/off","免費回顧版":"Free Review","玩家 1":"Player 1","音效":"Sound","內建瀏覽器引擎，無需付費即可無限次進行「對局回顧」。":"Built-in engine. Unlimited free game review, no payment needed.","每日精選對局預覽":"Daily Featured Game","歌劇院名局 · Paul Morphy (1858)":"Opera Game · Paul Morphy (1858)","直接回顧 →":"Review now →","線上玩西洋棋":"Play Chess Online","免費無限次對局回顧":"Free Unlimited Game Review","完整對弈、戰術謎題與開局學習，內建 AI 引擎提供無次數限制的準確率與妙手／漏著分析。":"Play, solve puzzles and learn openings. The built-in AI engine gives unlimited accuracy, brilliant-move and blunder analysis.","請我喝杯咖啡，支持 ChessMaster":"Buy me a coffee, support ChessMaster","已完成對局":"Games Played","已解謎題":"Puzzles Solved","免費回顧次數":"Free Reviews","經典範例一鍵回顧":"Classic Games, One-Tap Review","無需登入":"No sign-up","電腦 · 業餘":"Computer · Amateur","教練即時講評":"Live Coach","待機中":"Waiting","關閉教練":"Close coach","開始下棋後，我會在你每一步提供即時建議與漏洞提醒。":"Start playing and I will comment on every move and warn you about blunders.","點擊右側按鈕立即使用免費對局回顧分析你的每一手":"Tap the button to analyze every move for free","正在建立房間...":"Creating room...","⚠ 與對手的連線已中斷":"⚠ Connection lost","對局已暫停。你可以重新建立房間邀請朋友，或用下方棋碼在 LINE 繼續這盤。":"Game paused. Create a new room, or continue with a game code on LINE.","重新建立房間":"Create New Room","備援模式：若網路／防火牆擋住 P2P，可用「棋碼」在 LINE 互傳：":"Backup: if P2P is blocked, exchange game codes on LINE:","📤 複製目前棋碼":"📤 Copy Game Code","📥 貼上對手棋碼":"📥 Paste Opponent Code","套用":"Apply","新手 小白 (400) — 適合剛入門":"Beginner Xiao-Bai (400) — just starting","入門 傑克 (800) — 偶爾漏子":"Novice Jack (800) — occasional blunders","業餘 阿翔 (1200) — 基礎戰術":"Amateur A-Xiang (1200) — basic tactics","進階 艾瑪 (1500) — 注重子力與中心":"Advanced Emma (1500) — material & center","高手 馬斯達 (1800+) — 深度搜尋":"Master Masuda (1800+) — deep search","✨ 星座教練模式（原創 8 大 AI 棋士）":"✨ Zodiac Coaches (8 original AI players)","挑選你想挑戰的星座大師。開啟教練模式後，每走一步都會即時評分並在漏著時跳出提示與最佳著法箭頭（卡片數值為角色設定等級分）。":"Pick a zodiac master to challenge. In coach mode every move is scored live, with hints and best-move arrows when you blunder.","8 位星座棋士 · 每步即時講評":"8 zodiac players · live commentary","引擎就緒":"Engine ready","實況轉播解說":"Live Commentary","挑選你想觀戰的白方與黑方大師，按下「開始觀戰」。預設每 2.2 秒一步，清楚不眼花！":"Pick White and Black masters and press Start. One move every 2.2 seconds by default.","📺 大師觀戰設定":"📺 Watch Setup","🔄 翻轉":"🔄 Flip","⬜ 白方大師":"⬜ White Master","⬛ 黑方大師":"⬛ Black Master","出棋速度（避免眼花）":"Move Speed","🐢 3.5秒":"🐢 3.5s","🚶 2.2秒":"🚶 2.2s","🏃 1.2秒":"🏃 1.2s","✋ 手動":"✋ Manual","▶ 開始觀戰":"▶ Start Watching","⏸ 暫停":"⏸ Pause","⏭ 下一手":"⏭ Next Move","💎 送進免費回顧":"💎 Review This Game","即時棋譜":"Live Moves","第 0 手":"Move 0","▶ 播放":"▶ Play","無限制":"Unlimited","📋 匯入 PGN":"📋 Import PGN","嘗試載入 Stockfish...":"Loading Stockfish...","快速 (SF 深度6 / JS 2)":"Fast (SF depth 6)","標準 (SF 深度10 / JS 3)":"Standard (SF depth 10)","精準 (SF 深度12 / JS 4)":"Precise (SF depth 12)","大師 (SF 深度15 / JS 4)":"Master (SF depth 15)","引擎分析中...":"Analyzing...","本局表現預估：--":"Est. rating: --","點擊上方「開始分析」或直接點選範例對局，系統將使用內建西洋棋引擎逐手計算最佳著法、評估分數與準確率。":"Tap Analyze, or pick a sample game. The engine scores every move, best move and accuracy.","戰術謎題 #1":"Puzzle #1","難度 900":"Rating 900","白先":"White to move","你的謎題積分":"Your Puzzle Rating","連勝紀錄":"Win Streak","尋找最佳著法！":"Find the best move!","觀察棋盤上的弱點、雙重攻擊與底線威脅。":"Look for weaknesses, double attacks and back-rank threats.","↺ 重試":"↺ Retry","下一題 →":"Next Puzzle →","謎題主題列表":"Puzzle Themes","義大利開局 (Italian Game)":"Italian Game","◀ 上一步":"◀ Prev","下一步 ▶":"Next ▶","💎 送到回顧":"💎 Send to Review","開局百科與核心原則":"Openings & Core Principles","選擇常見開局並逐步演練，了解每一手背後的目的。":"Pick a common opening and step through the ideas behind each move.","開局解析":"Opening Guide","免密碼本機檔案":"Local profile, no password","建立於本機瀏覽器":"Stored in this browser","📤 匯出備份":"📤 Export Backup","📥 匯入檔案":"📥 Import","對弈 Elo":"Game Elo","最高":"Best","謎題 Elo":"Puzzle Elo","解開":"Solved","題":"puzzles","戰績 (勝/和/負)":"Record (W/D/L)","勝率":"Win Rate","最佳擊敗對手":"Best Win vs","📈 Elo 變化趨勢":"📈 Elo Trend","採用標準 Elo 公式（前 30 局 K=32，之後 K=16）":"Standard Elo formula (K=32 first 30 games, then K=16)","完成對局後將自動繪製你的 Elo 曲線":"Your Elo curve appears after finished games","👥 切換／管理玩家檔案":"👥 Player Profiles","同裝置不用帳號密碼，你和朋友各自建立檔案就會分開計算 Elo 與戰績；跨裝置可用「匯出／匯入備份」。":"Separate profiles per player on this device, no account needed. Use export/import across devices.","＋ 新增朋友檔案":"＋ Add Friend Profile","建立並切換過去":"Create & Switch","所有紀錄皆儲存在瀏覽器本機，隨時可點擊進行免費對局回顧。":"All records stay in this browser. Tap any game for a free review.","📋 匯入外部 PGN":"📋 Import PGN","清除紀錄":"Clear History","棋盤與偏好設定":"Board & Preferences","棋盤配色主題":"Board Theme","顯示棋盤座標 (a-h, 1-8)":"Show coordinates (a-h, 1-8)","在邊緣格顯示行列標示":"Labels on edge squares","顯示合法落點提示":"Show legal move hints","點擊棋子時標記可移動格子":"Highlight target squares","落子音效":"Move Sounds","使用 Web Audio API 合成木頭落子聲與吃子聲":"Synthesized wooden move & capture sounds","ChessMaster 為個人開發的免費西洋棋工具，與 Chess.com、Lichess 等平台無隸屬或合作關係；文中提及之名稱僅供說明棋譜來源。":"ChessMaster is an independent free chess tool, not affiliated with Chess.com or Lichess. Names are mentioned only to identify game sources.","對局分析使用開源引擎":"Analysis uses the open-source engine","授權，原始碼見連結）。":"license, source at the link).","隱私說明：本站不需註冊帳號；設定、對局紀錄與 Elo 檔案僅儲存在你瀏覽器的 localStorage，不會上傳至本站伺服器。線上對弈優先使用 PeerJS 點對點連線（對手可能得知你的 IP 位址）；若網路阻擋直連，會改用公開中繼伺服器轉傳棋步訊息。請勿與陌生人分享對弈代碼以外的個人資訊。":"Privacy: no account needed. Settings, games and Elo stay in your browser localStorage. Online games prefer PeerJS direct connection (opponent may see your IP); if blocked, a public relay forwards moves. Do not share personal info with strangers.","贊助說明：贊助為自願支持網站開發與維護，不提供商品、會員資格或其他對價權益；付款由 Portaly 處理並開立發票。":"Donations voluntarily support development and maintenance, with no goods, membership or other benefits. Payments and invoices are handled by Portaly.","選擇升變棋子":"Choose promotion piece","匯入 PGN 棋譜進行免費回顧":"Import PGN for Free Review","可直接貼上從 chess.com 或 Lichess 複製的 PGN 棋譜：":"Paste a PGN copied from chess.com or Lichess:","取消":"Cancel","匯入並分析":"Import & Analyze","選一個最接近你的，之後打贏會漲分、打輸會掉分，慢慢變準。":"Pick the closest one. Wins raise your rating, losses lower it.","剛學規則，或第一次下西洋棋 · 起始 Elo 400":"Just learned the rules · Start Elo 400","會下棋，還在學基本戰術 · 起始 Elo 800":"Knows the game, learning tactics · Start Elo 800","常下棋，看得懂簡單陷阱 · 起始 Elo 1200":"Plays often, spots simple traps · Start Elo 1200","有比賽經驗，計算能力強 · 起始 Elo 1600":"Tournament experience, strong calculation · Start Elo 1600","支持 ChessMaster 持續更新":"Support ChessMaster","本網站所有功能（含無限免費回顧、星座教練與觀戰模式）皆免費開放。如果覺得好用，歡迎小額贊助支持開發與維護！贊助為自願支持，不提供商品、會員資格或其他對價權益，不贊助也不影響任何功能使用。":"Everything here is free, including unlimited review, coaches and watch mode. If you enjoy it, a small donation helps development. Donations are voluntary and give no goods or membership; not donating changes nothing.","選擇支持金額":"Choose an amount","💳 前往 Portaly 贊助頁面":"💳 Go to Portaly Donation Page","謝謝你的支持！點擊上方按鈕會開啟 Portaly 安全付款頁面。":"Thank you! The button opens Portaly's secure payment page.","GM Aquila (天鷹座)":"GM Aquila","GM Orion (獵戶座)":"GM Orion","☕ 請喝咖啡":"☕ Coffee","🔄 翻轉棋盤":"🔄 Flip Board","點擊棋子開始下棋":"Tap a piece to start","你 (白方)":"You (White)","你 (黑方)":"You (Black)","電腦 · 阿翔":"Computer · A-Xiang","選單": "Menu", "首頁": "Home", "對弈": "Play", "星座教練": "Coaches", "星辰觀戰": "Watch", "免費回顧": "Game Review", "戰術謎題": "Puzzles", "開局學習": "Openings", "個人檔案": "Profile", "對局紀錄": "History", "設定": "Settings", "開始對弈": "Play Chess", "邀請朋友對戰": "Play a Friend", "免費對局回顧": "Free Game Review", "請喝咖啡支持": "Buy Me a Coffee", "謎題": "Puzzles", "開局": "Openings", "對弈設定": "Game Setup", "翻轉棋盤": "Flip Board", "🤖 電腦": "🤖 Computer", "👥 雙人": "👥 2 Players", "🌐 連線": "🌐 Online", "電腦難度": "Computer Level", "執子方": "Play As", "⬜ 白方": "⬜ White", "🎲 隨機": "🎲 Random", "⬛ 黑方": "⬛ Black", "每人思考時間": "Time per Player", "1 分鐘": "1 min", "3 分鐘": "3 min", "5 分鐘": "5 min", "10 分鐘": "10 min", "無限時": "No Limit", "開始新對局": "New Game", "棋譜紀錄": "Moves", "輪到白方": "White to move", "輪到黑方": "Black to move", "↩ 悔棋": "↩ Undo", "💡 提示": "💡 Hint", "💎 回顧": "💎 Review", "🏳 認輸": "🏳 Resign", "建立房間 (白)": "Create Room (White)", "中斷連線": "Disconnect", "房間代碼": "Room Code", "複製代碼": "Copy Code", "邀請連結（朋友點開直接加入）": "Invite link (friend taps to join)", "📋 複製連結": "📋 Copy Link", "📤 分享邀請給朋友（LINE / Discord…）": "📤 Share Invite (LINE / Discord…)", "朋友掃描 QR Code 直接加入對局": "Friend scans QR to join", "加入 (黑)": "Join (Black)", "尚未連線": "Not connected", "好友 P2P 即時連線": "Play a Friend Online", "開始分析": "Analyze", "引擎：": "Engine:", "準確率分析報告": "Accuracy Report", "白方準確率": "White Accuracy", "黑方準確率": "Black Accuracy", "棋步列表": "Move List", "局勢評估曲線（點擊任意位置跳轉）": "Evaluation Graph (tap to jump)", "關鍵時刻（點一下跳過去看）": "Key Moments (tap to view)", "引擎推薦前 3 著（MultiPV）": "Top 3 Engine Moves (MultiPV)", "你走的這步": "Your move", "🔁 重試這一步": "🔁 Retry this move", "妙手": "Brilliant", "絕佳": "Great", "最佳": "Best", "好棋": "Excellent", "不錯": "Good", "理論": "Book", "不精確": "Inaccuracy", "錯著": "Mistake", "漏著": "Blunder", "白方": "White", "黑方": "Black", "對局結束": "Game Over", "再來一局": "Rematch", "💎 免費回顧": "💎 Free Review", "你的西洋棋程度是？": "How good are you at chess?", "🌱 完全新手": "🌱 Complete Beginner", "♟️ 初學者": "♟️ Beginner", "⚔️ 中級": "⚔️ Intermediate", "👑 高級": "👑 Advanced", "棋盤主題": "Board Theme", "經典綠": "Classic Green", "棕木紋": "Brown Wood", "海洋藍": "Ocean Blue", "暮夜灰": "Night Gray", "霓虹夜": "Neon Night", "皇家紫金": "Royal Purple", "📲 加到手機主畫面（像 App 一樣開）": "📲 Add to Home Screen", "準備就緒": "Ready", "分析完成": "Analysis Complete", "未分析": "Not analyzed", "🔊 開啟": "🔊 Sound", "🔇 靜音": "🔇 Muted", "等待開始觀戰": "Waiting to start", "尚無棋步": "No moves yet"};
-Object.assign(I18N_EN, {"✋ 實作練習":"✋ Practice","👀 觀看演練":"👀 Watch","兩邊都下":"Play both sides","⬜ 我下白":"⬜ Play White","⬛ 我下黑":"⬛ Play Black","↺ 重來":"↺ Restart","下一個開局 →":"Next opening →","選一個開局，自己照著箭頭一手一手走完；走錯會提醒，不會直接跳過。":"Pick an opening and play each move yourself, following the arrow. Wrong moves get a hint, not a skip."});
+Object.assign(I18N_EN, {"收起選單":"Collapse menu","收起面板 »":"Hide panel »","« 展開設定":"« Show settings","✋ 實作練習":"✋ Practice","👀 觀看演練":"👀 Watch","兩邊都下":"Play both sides","⬜ 我下白":"⬜ Play White","⬛ 我下黑":"⬛ Play Black","↺ 重來":"↺ Restart","下一個開局 →":"Next opening →","選一個開局，自己照著箭頭一手一手走完；走錯會提醒，不會直接跳過。":"Pick an opening and play each move yourself, following the arrow. Wrong moves get a hint, not a skip."});
 let uiLang = 'zh';
 try { uiLang = localStorage.getItem('cm_lang') || 'zh'; } catch (e) {}
 function translateNode(root) {
@@ -6349,6 +6397,7 @@ function autoJoinFromInviteLink() {
 // 14. INIT
 // ============================================================================
 window.addEventListener('DOMContentLoaded', () => {
+  applyLayoutPrefs();
   loadSettings();
   loadHistory();
   loadProfiles();
