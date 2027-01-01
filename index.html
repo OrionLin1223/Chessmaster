@@ -298,7 +298,9 @@ tailwind.config = {
   .board-shell { width: min(100%, calc(100dvh - 175px), 780px); }
   .board-shell-sm { width: min(100%, calc(100dvh - 250px), 700px); }
   @media (max-width: 767px) { .board-shell, .board-shell-sm { width: 100%; } }
-  #app-sidebar { transition: width .25s ease; }
+  #app-sidebar { transition: width .25s ease; overflow-y: auto; overflow-x: hidden; }
+  body.nav-collapsed .sidebar-head { flex-direction: column; }
+  @media (max-height: 900px) { #app-sidebar .nav-item { min-height: 42px; padding-top: 7px; padding-bottom: 7px; } }
   body.nav-collapsed #app-sidebar { width: 76px !important; padding-left: 8px; padding-right: 8px; }
   body.nav-collapsed #app-sidebar .nav-label,
   body.nav-collapsed #app-sidebar .sidebar-text,
@@ -378,12 +380,13 @@ tailwind.config = {
 
   <!-- Desktop Left Sidebar (chess.com style) -->
   <aside id="app-sidebar" class="hidden md:flex md:flex-col w-48 lg:w-52 shrink-0 bg-cc-sidebar border-r border-cc-border sticky top-0 h-screen p-3">
-    <div class="flex items-center gap-2.5 px-2 py-3 mb-3 cursor-pointer" onclick="switchView('home')">
-      <div class="w-8 h-8 rounded-md bg-cc-green flex items-center justify-center font-black text-white text-lg shadow">♞</div>
+    <div class="sidebar-head flex items-center gap-2.5 px-2 py-3 mb-3">
+      <div class="w-8 h-8 rounded-md bg-cc-green flex items-center justify-center font-black text-white text-lg shadow cursor-pointer shrink-0" onclick="switchView('home')">♞</div>
       <div class="leading-tight sidebar-text">
         <div class="font-black text-base tracking-tight">Chess<span class="text-cc-green">Master</span></div>
         <div class="text-[10px] font-bold text-cc-muted tracking-wider uppercase">免費回顧版</div>
       </div>
+      <button id="nav-collapse-btn" onclick="toggleNavCollapsed()" class="ml-auto shrink-0 w-10 h-10 rounded-lg bg-cc-hover hover:bg-cc-border border border-cc-border text-lg font-black" title="收起／展開左邊選單"><span id="nav-collapse-icon">«</span></button>
     </div>
 
     <button onclick="switchView('profile')" id="sidebar-profile-card" class="mb-3 p-2 rounded-lg bg-cc-panel border border-cc-border hover:border-cc-green flex items-center gap-2.5 text-left transition w-full">
@@ -396,7 +399,6 @@ tailwind.config = {
 
     <nav id="desktop-nav-list" class="flex flex-col gap-1 flex-1"></nav>
 
-    <button id="nav-collapse-btn" onclick="toggleNavCollapsed()" class="nav-item" title="收起／展開選單"><span class="text-base" id="nav-collapse-icon">«</span><span class="flex-1 nav-label">收起選單</span></button>
     <div id="sidebar-footer" class="mt-auto pt-3 border-t border-cc-border flex flex-col gap-2">
       <div class="flex items-center justify-between px-2 text-xs text-cc-muted">
         <span class="sidebar-text">音效</span>
