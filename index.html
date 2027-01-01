@@ -287,7 +287,7 @@ tailwind.config = {
   }
 
   /* Play view: board sized so coach bubble stays visible without scrolling */
-  #view-play .board-wrap { max-width: min(860px, calc(100dvh - 175px)); margin-left: auto; margin-right: auto; }
+  #view-play .board-wrap { max-width: min(900px, calc(100dvh - 138px)); margin-left: auto; margin-right: auto; }
   @media (max-width: 767px) { #view-play .board-wrap { max-width: min(100%, calc(100dvh - 300px)); } }
   #play-coach-box { position: sticky; bottom: 8px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   #play-coach-msg { font-size: 13.5px; line-height: 1.5; max-height: 64px; overflow-y: auto; }
@@ -295,7 +295,8 @@ tailwind.config = {
 
   /* Big board + collapsible panels */
   #main-wrap { max-width: 1520px; }
-  .board-shell { width: min(100%, calc(100dvh - 175px), 780px); }
+  @media (min-width: 1024px) { main { padding: 12px 18px !important; } }
+  .board-shell { width: min(100%, calc(100dvh - 138px), 840px); }
   .board-shell-sm { width: min(100%, calc(100dvh - 250px), 700px); }
   @media (max-width: 767px) { .board-shell, .board-shell-sm { width: 100%; } }
   #app-sidebar { transition: width .25s ease; overflow-y: auto; overflow-x: hidden; }
@@ -314,7 +315,7 @@ tailwind.config = {
     body.play-panel-collapsed #play-layout { grid-template-columns: minmax(0,1fr); }
   }
   body.play-panel-collapsed #play-side-panel { display: none !important; }
-  #play-panel-open-btn { display: none; }
+  #play-panel-open-btn { display: none; position: fixed; top: 14px; right: 14px; z-index: 45; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
   body.play-panel-collapsed #play-panel-open-btn { display: inline-flex; }
 
   /* --- Named UI effects (libraries.dev style, pure CSS) --- */
@@ -494,7 +495,7 @@ tailwind.config = {
           <!-- Board Column -->
           <div class="lg:col-span-7 flex flex-col items-center">
             <div class="board-shell flex flex-col gap-2">
-              <div class="flex justify-end"><button id="play-panel-open-btn" onclick="togglePlayPanel()" class="text-xs px-3 py-1.5 rounded-lg bg-cc-panel border border-cc-border font-bold items-center gap-1" title="展開右邊設定面板">« 展開設定</button></div>
+              <div><button id="play-panel-open-btn" onclick="togglePlayPanel()" class="text-xs px-3 py-1.5 rounded-lg bg-cc-panel border border-cc-border font-bold items-center gap-1" title="展開右邊設定面板">« 展開設定</button></div>
               <!-- Top Player Bar -->
               <div class="flex items-center justify-between px-1">
                 <div class="flex items-center gap-2.5">

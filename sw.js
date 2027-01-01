@@ -1,4 +1,4 @@
-const CACHE = 'chessmaster-v7';
+const CACHE = 'chessmaster-v8';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './favicon.ico', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
